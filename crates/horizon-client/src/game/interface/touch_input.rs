@@ -75,6 +75,10 @@ struct State {
     /// The keyboard button brought the keyboard up, with no text box asking for it: it goes when
     /// the inventory does.
     keyboard_shown: bool,
+    /// A pointer tap the next frame has yet to place, and whether the last one landed on a text
+    /// box (`touch_cursor`).
+    tapped: bool,
+    tapped_text: bool,
 }
 
 /// The buttons over the inventory, right to left from the top right corner.
@@ -182,6 +186,23 @@ impl Game<'_> {
             && matches!(self.screen, Screen::Inventory | Screen::Creative)
             && !self.prompt_open()
             && !self.pad.in_use
+    }
+
+    /// The mouse cursor a frame's widgets asked for: after a tap, the I-beam says the finger was
+    /// on a text box.
+    pub(super) fn touch_cursor(&self, wanted: horizon_client::widgets::Cursor) {
+        with(|s| {
+            if std::mem::take(&mut s.tapped) {
+                s.tapped_text = wanted == horizon_client::widgets::Cursor::Ibeam;
+            }
+        });
+    }
+
+    /// Whether the system keyboard may come up for the text box that has the focus. Title
+    /// screens focus one as they open (Create New World's name), and the keyboard would cover
+    /// their buttons, so there it waits for a tap on a box, and a tap elsewhere puts it away.
+    pub(super) fn touch_wants_keyboard(&self) -> bool {
+        self.title.is_none() || with(|s| s.tapped_text)
     }
 
     fn touch_menu_button(&mut self, button: MenuButton) {
@@ -512,6 +533,7 @@ impl Game<'_> {
                 if ended {
                     self.touch_pointer(event_loop, start, Some(true));
                     self.touch_pointer(event_loop, start, Some(false));
+                    with(|s| s.tapped = true);
                 }
             }
             Role::Pointer { pressed: true, .. } => self.touch_pointer(event_loop, at, Some(false)),
@@ -654,14 +676,17 @@ impl Game<'_> {
                 let alpha = (p.opacity * if lit { 255.0 } else { 150.0 }) as u32;
                 let fill = (alpha << 24) | if lit { 0x00_60_60_60 } else { 0x00_20_20_20 };
                 batch.fill_disc(atlas, centre, radius, fill);
+                // A label wider than its button shrinks to fit it.
                 let tw = HudBatch::text_width(atlas, label);
-                batch.text(
+                let scale = (radius * 1.7 / tw).min(1.0);
+                batch.text_styled_scaled(
                     atlas,
-                    label,
-                    (centre[0] - tw / 2.0).round(),
-                    (centre[1] - 4.0).round(),
+                    &horizon_client::text::Text::literal(label),
+                    centre[0] - tw * scale / 2.0,
+                    centre[1] - 4.0 * scale,
                     0xE0_FF_FF_FF,
                     true,
+                    scale,
                 );
             }
             // The joystick: where the finger landed, else its resting place.

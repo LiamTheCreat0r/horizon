@@ -479,7 +479,10 @@ impl Game<'_> {
         }
         match saved.recv_timeout(WAIT) {
             Ok(Ok(())) => {
-                log::info!("Horizon: saved for the background in {:?}", started.elapsed());
+                log::info!(
+                    "Horizon: saved for the background in {:?}",
+                    started.elapsed()
+                );
             }
             Ok(Err(e)) => log::warn!("Horizon: background save failed: {e}"),
             Err(_) => log::warn!("Horizon: the background save is not done after {WAIT:?}"),

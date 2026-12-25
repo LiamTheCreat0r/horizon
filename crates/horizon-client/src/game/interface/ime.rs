@@ -51,7 +51,7 @@ impl Game<'_> {
         // ios: while a controller plays, its own on-screen keyboard types and the system one
         // stays away; a finger on the screen takes over from the pad and brings it up.
         #[cfg(target_os = "ios")]
-        let want = want && !self.pad.in_use;
+        let want = want && self.touch_wants_keyboard() && !self.pad.in_use;
         if want != self.ime_allowed
             && let Some(window) = &self.window
         {
