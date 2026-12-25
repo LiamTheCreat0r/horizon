@@ -140,8 +140,14 @@ fn create_window(
         attributes, "horizon", "horizon",
     );
     // `--offscreen` renders into a texture: its window would only show white.
+    // iOS: the window is the screen; a requested size larger than it (in points) gives a
+    // surface whose top-left corner alone shows.
+    let attributes = if cfg!(target_os = "ios") {
+        attributes
+    } else {
+        attributes.with_inner_size(size)
+    };
     let attributes = attributes
-        .with_inner_size(size)
         .with_fullscreen(fullscreen.then_some(winit::window::Fullscreen::Borderless(None)))
         .with_visible(!offscreen);
     let window = Arc::new(event_loop.create_window(attributes)?);
@@ -470,7 +476,15 @@ impl Loading {
     pub(super) fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         // The loop may run once more after exit(): keep the first error, the
         // one that ended loading.
-        if self.error.is_some() {
+        if let Some(error) = &self.error {
+            // iOS: winit ends the process inside exit(), so the caller never logs the error.
+            #[cfg(target_os = "ios")]
+            {
+                log::error!("Horizon: {error:#}");
+                horizon_client::logging::flush();
+            }
+            #[cfg(not(target_os = "ios"))]
+            let _ = error;
             event_loop.exit();
             return;
         }
