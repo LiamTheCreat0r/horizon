@@ -728,6 +728,9 @@ impl Game<'_> {
             // A scripted run holds only what its script does.
             Some(_) if self.input_source_muted() => false,
             Some(source) => source.holds(mapping),
+            #[cfg(target_os = "ios")]
+            None => self.pad.holds_action(mapping) || self.touch_holds(mapping),
+            #[cfg(not(target_os = "ios"))]
             None => self.pad.holds_action(mapping),
         }
     }
@@ -744,6 +747,8 @@ impl Game<'_> {
             Some(None) => {}
             None => self.pad_look(seconds),
         }
+        #[cfg(target_os = "ios")]
+        self.touch_frame();
     }
 
     /// The keyboard or mouse acted in play (a key or button pressed): it has control again, though
