@@ -90,6 +90,7 @@ members = [
     "crates/horizon-port-pack",
     "crates/horizon-port-pack-cli",
     "crates/horizon-shaders",
+    "ios/rust/horizon-ios",
     "crates/horizon-optifine",
     "crates/horizon-polytone",
     "crates/horizon-shader-api",
@@ -125,6 +126,10 @@ large_enum_variant = "allow"
 # Drop this and the folder once a wgpu release has these fixes.
 [patch.crates-io]
 wgpu-hal = { path = "third_party/wgpu-hal" }
+# winit 0.30.13 with an embedded iOS mode: a host app that runs UIApplicationMain itself (UIScene
+# lifecycle, required from iOS 27) hosts the loop, and windows attach to its scene
+# (ios/THIRD_PARTY_NOTICES.md).
+winit = { path = "ios/rust/winit" }
 # naga 31.0.1, with GLSL, SPIR-V and pipeline override fixes (THIRD_PARTY_NOTICES.md).
 naga = { path = "third_party/naga" }
 # pp-rs 0.2.1, naga's GLSL preprocessor, with limits on nesting and macro expansion

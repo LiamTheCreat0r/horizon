@@ -330,6 +330,33 @@ mod hardware {
 }
 
 impl Pads {
+    /// The game's own reader, with the platform's controller on top: on iOS, the pad Apple's
+    /// GameController framework reads (`gamepad::platform`), which gilrs can't reach there.
+    fn read_with_platform(&mut self) -> PadState {
+        let own = self.read();
+        for change in gamepad::platform::take_changes() {
+            self.connections.push(match change {
+                gamepad::platform::Change::Connected { style, .. } => Connection::Connected(style),
+                gamepad::platform::Change::Disconnected => {
+                    Connection::Disconnected { active: true }
+                }
+            });
+        }
+        let Some(pad) = gamepad::platform::read() else {
+            return own;
+        };
+        // No pad of the game's own reader playing: the platform's shows its glyphs.
+        if self.device.is_none() || own == PadState::default() {
+            self.style = pad.style;
+            self.device = Some(Device {
+                name: pad.name,
+                vendor: None,
+                product: None,
+            });
+        }
+        own.merge(&pad.state)
+    }
+
     /// The digital buttons the person's pad changed since the last poll.
     pub(super) fn hardware_edges(&mut self, hardware: PadState) -> Vec<(Button, bool)> {
         let edges = Button::ALL
@@ -480,7 +507,7 @@ impl Game<'_> {
             // held again after it.
             _ if self.scripted_run() => None,
             Some(state) => Some(state),
-            None => Some(self.pad.read()),
+            None => Some(self.pad.read_with_platform()),
         };
         // With a tap that began and ended since the last poll. One from a time the pad wasn't
         // read is none.
@@ -779,7 +806,7 @@ impl Game<'_> {
 
     /// A bound action: a vanilla mapping acts as its default key or mouse
     /// button, like a rebound keyboard key.
-    fn pad_action(&mut self, action: &str, down: bool) -> Result<()> {
+    pub(super) fn pad_action(&mut self, action: &str, down: bool) -> Result<()> {
         let Some(route) = gamepad::route(action) else {
             log::warn!("Horizon: controller action {action} has no handler");
             return Ok(());
@@ -946,6 +973,11 @@ impl Game<'_> {
     }
 
     fn pad_move_axes(&self) -> Option<[f32; 2]> {
+        // The touch joystick is a stick too, whether or not controllers are on.
+        #[cfg(target_os = "ios")]
+        if let Some(axes) = self.touch_axes() {
+            return Some(axes);
+        }
         let settings = &self.settings.controller;
         if !settings.enabled
             || self.pad_in_menu()

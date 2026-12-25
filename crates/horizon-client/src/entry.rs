@@ -4,6 +4,23 @@ use horizon_mod_package::selection::{Argument, LaunchArguments};
 pub(crate) mod dedicated_arguments;
 pub(crate) mod runtime_environment;
 
+/// ios: the command line a host gave instead of the process's own (the iOS app, which starts the
+/// game from a button rather than as a process). Set once, before [`prepare`].
+static ARGS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+
+/// ios: use `args` (without the program name) as the game's command line.
+pub fn set_args(args: Vec<String>) {
+    let _ = ARGS.set(args);
+}
+
+/// ios: the game's command line without the program name: the host's, else the process's.
+pub fn args() -> Vec<std::ffi::OsString> {
+    ARGS.get().map_or_else(
+        || std::env::args_os().skip(1).collect(),
+        |args| args.iter().map(Into::into).collect(),
+    )
+}
+
 /// Validated startup state. No native hooks or workers may run before prepare returns.
 pub struct Startup {
     launch: LaunchArguments,
@@ -27,7 +44,7 @@ pub fn prepare() -> Startup {
     game::exit_if_supervisor_is_gone();
     let result: crate::Result<_> = (|| {
         let mut command = std::process::Command::new(std::env::current_exe()?);
-        command.args(std::env::args_os().skip(1));
+        command.args(args()); // ios: the host's command line
         let launch = LaunchArguments::for_command(&command)?;
         let options = game::Options::validate(launch.clone())?;
         Ok((launch, options))
