@@ -61,7 +61,9 @@ pub unsafe extern "C" fn horizon_ios_pad_connected(family: c_int, name: *const c
         String::new()
     } else {
         // SAFETY: the caller passes a valid C string.
-        unsafe { CStr::from_ptr(name) }.to_string_lossy().into_owned()
+        unsafe { CStr::from_ptr(name) }
+            .to_string_lossy()
+            .into_owned()
     };
     horizon_client::gamepad::platform::connect(style, &name);
 }
