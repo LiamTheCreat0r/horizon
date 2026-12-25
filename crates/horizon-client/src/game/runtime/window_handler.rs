@@ -722,6 +722,12 @@ impl ApplicationHandler for Game<'_> {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        // ios: fingers drive the touch controls (game/interface/touch_input.rs).
+        #[cfg(target_os = "ios")]
+        if let WindowEvent::Touch(touch) = event {
+            self.touch_event(event_loop, touch);
+            return;
+        }
         let key = if self.window.as_ref().is_some_and(|w| w.id() == id)
             && !self.scripted_run()
             && !self.unclaimed_window
