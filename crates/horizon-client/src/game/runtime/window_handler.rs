@@ -457,16 +457,32 @@ impl Game<'_> {
     }
 
     /// ios: the world to disk before the app sits in the background (`touch_input.rs` has the
-    /// rest of the iOS layer). Single player only; a server keeps its own.
+    /// rest of the iOS layer). The integrated server holds a single-player world, so its thread
+    /// saves it; another machine's server keeps its own. iOS gives an app about five seconds
+    /// here: a save that needs longer goes on for as long as the app is let run.
     #[cfg(target_os = "ios")]
     fn save_for_background(&mut self) {
-        if self.player.is_none() || self.pending_save.is_some() {
+        const WAIT: std::time::Duration = std::time::Duration::from_secs(4);
+        if self.pending_save.is_some() {
             return;
         }
+        let Some(server) = &self.integrated else {
+            return;
+        };
         let started = Instant::now();
-        match self.save_game_with(true) {
-            Ok(()) => log::info!("Horizon: saved for the background in {:?}", started.elapsed()),
-            Err(e) => log::warn!("Horizon: background save failed: {e}"),
+        let (done, saved) = std::sync::mpsc::sync_channel(1);
+        let asked = server.post(move |game| {
+            let _ = done.send(game.save_game_with(true).map_err(|e| e.to_string()));
+        });
+        if !asked {
+            return;
+        }
+        match saved.recv_timeout(WAIT) {
+            Ok(Ok(())) => {
+                log::info!("Horizon: saved for the background in {:?}", started.elapsed());
+            }
+            Ok(Err(e)) => log::warn!("Horizon: background save failed: {e}"),
+            Err(_) => log::warn!("Horizon: the background save is not done after {WAIT:?}"),
         }
     }
     /// winit's `about_to_wait`: what happens between frames (stop requests, the closing
