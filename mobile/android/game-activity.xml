@@ -1,7 +1,7 @@
         <!-- The game (GAME= in build.sh), in its own process: it ends the process when it ends. -->
         <activity
             android:name="dev.horizon.GameActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|touchscreen|uiMode|colorMode|fontScale|locale|layoutDirection|mcc|mnc"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|touchscreen|uiMode|colorMode|fontScale|locale|layoutDirection|mcc|mnc|fontWeightAdjustment|grammaticalGender"
             android:exported="false"
             android:launchMode="singleTask"
             android:process=":game"

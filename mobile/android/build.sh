@@ -41,7 +41,7 @@ javac --release 11 -cp "$platform/android.jar" -d "$out/classes" android/GameAct
 "$tools/aapt2" compile --dir "$out/apk/res" -o "$out/res.zip"
 "$tools/aapt2" link -I "$platform/android.jar" --manifest "$out/AndroidManifest.xml" \
     -o "$out/unsigned.apk" "$out/res.zip"
-(cd "$out/apk" && zip -q -r ../unsigned.apk lib classes.dex)
+(cd "$out/apk" && zip -q -0 -r ../unsigned.apk lib classes.dex)
 "$tools/zipalign" -f -P 16 4 "$out/unsigned.apk" "$out/horizon-mobile.apk"
 key=$out/debug.keystore
 [ -f "$key" ] || keytool -genkeypair -keystore "$key" -storepass android -alias debug \

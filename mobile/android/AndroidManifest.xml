@@ -13,6 +13,7 @@
     <!-- No backups: the account's tokens are in the app's private files. -->
     <application
         android:allowBackup="false"
+        android:extractNativeLibs="false"
         android:hasCode="true"
         android:icon="@drawable/icon"
         android:label="Horizon"
