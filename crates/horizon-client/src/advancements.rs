@@ -89,6 +89,9 @@ pub struct Tree {
     /// Necessary pre-filters aligned with `by_trigger["minecraft:tick"]` so
     /// unmet tick advancements are skipped before building an `EntityView`.
     tick_filters: Vec<TickFilter>,
+    /// A load condition asked about the items or their tags, so a world whose
+    /// packs change item tags can't share this tree (`Tree::shared`).
+    asks_items: bool,
 }
 /// Necessary conjunctive requirements extracted from a `"minecraft:tick"`
 /// criterion's top-level player predicate. If any required flag or item slot is
@@ -193,13 +196,15 @@ fn frame(v: &Value) -> Frame {
 impl Tree {
     /// [`Tree::load`], shared while anyone holds it: a server's advancement packets
     /// (`ServerAdvancements`) and its game's criteria read the same files, and each kept its own
-    /// copy (7 MB). A world whose packs bring advancements gets its own ([`Tree::load_with`]).
+    /// copy (7 MB). A world whose packs bring advancements gets its own ([`Tree::load_with`]), and so
+    /// does one whose packs bring item tags when a load condition asks about items.
     pub fn shared(data: &Path, overlay: &horizon_world::loot::PackOverlay) -> Arc<Tree> {
         if overlay.kind("advancement").next().is_some() || !overlay.hidden.is_empty() {
             return Arc::new(Tree::load_with(data, overlay));
         }
         type TreeKey = (PathBuf, horizon_world::conditions::LoadConditions);
         static TREES: Mutex<Vec<(TreeKey, Weak<Tree>)>> = Mutex::new(Vec::new());
+        let own_item_tags = overlay.tag_kind("item").next().is_some();
         // Held while loading: a second reader waits for the first one's tree.
         let key = (data.to_path_buf(), overlay.conditions.clone());
         let mut trees = TREES.lock().unwrap_or_else(|e| e.into_inner());
@@ -208,10 +213,14 @@ impl Tree {
             .iter()
             .find(|(held, _)| held == &key)
             .and_then(|(_, tree)| tree.upgrade())
+            .filter(|tree| !(own_item_tags && tree.asks_items))
         {
             return tree;
         }
         let tree = Arc::new(Tree::load_with(data, overlay));
+        if own_item_tags && tree.asks_items {
+            return tree;
+        }
         trees.push((key, Arc::downgrade(&tree)));
         tree
     }
@@ -254,8 +263,14 @@ impl Tree {
                 Err(e) => log::warn!("Horizon: pack advancement {id} not loaded: {e}"),
             }
         }
+        // `items.json` and the item tags are the root's, beside its `data` folder.
+        let items =
+            horizon_items::recipe_sources::RootItems::new(data.parent().unwrap_or(data), overlay);
         for (id, v) in json {
-            if !overlay.conditions.allows_id(&v, "advancement", &id) {
+            if !overlay
+                .conditions
+                .allows_id_with_items(&v, "advancement", &id, Some(&items))
+            {
                 continue;
             }
             if let Some(a) = parse(&id, &v) {
@@ -270,6 +285,7 @@ impl Tree {
                 tree.list.push(a);
             }
         }
+        tree.asks_items = items.asked();
         tree.index_recipes();
         tree.index_looking_at();
         tree.index_nbt();
