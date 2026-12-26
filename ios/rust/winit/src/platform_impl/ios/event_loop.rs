@@ -87,13 +87,13 @@ impl ActiveEventLoop {
     }
 
     pub(crate) fn exit(&self) {
-        // https://developer.apple.com/library/archive/qa/qa1561/_index.html
-        // it is not possible to quit an iOS app gracefully and programmatically
-        tracing::warn!("`ControlFlow::Exit` ignored on iOS");
+        // Horizon iOS: the loop ends once this pass is through (`app_state`), and the process
+        // with it, as closing the last window does elsewhere.
+        app_state::request_exit();
     }
 
     pub(crate) fn exiting(&self) -> bool {
-        false
+        app_state::exit_requested()
     }
 
     pub(crate) fn owned_display_handle(&self) -> OwnedDisplayHandle {
