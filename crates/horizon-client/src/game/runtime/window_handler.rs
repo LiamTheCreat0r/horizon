@@ -463,13 +463,22 @@ impl Game<'_> {
     #[cfg(target_os = "ios")]
     fn save_for_background(&mut self) {
         const WAIT: std::time::Duration = std::time::Duration::from_secs(4);
-        if self.pending_save.is_some() {
-            return;
-        }
         let Some(server) = &self.integrated else {
             return;
         };
         let started = Instant::now();
+        if let Some(save) = &self.pending_save {
+            // The world is closing: its server takes no other save, so give it the time to end.
+            if save.server_stopping() {
+                while !server.stopped() && started.elapsed() < WAIT {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                if !server.stopped() {
+                    log::warn!("Horizon: the world is not closed after {WAIT:?}");
+                }
+            }
+            return;
+        }
         let (done, saved) = std::sync::mpsc::sync_channel(1);
         let asked = server.post(move |game| {
             let _ = done.send(game.save_game_with(true).map_err(|e| e.to_string()));

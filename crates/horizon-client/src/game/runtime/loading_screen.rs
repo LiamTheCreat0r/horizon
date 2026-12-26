@@ -477,7 +477,8 @@ impl Loading {
         // The loop may run once more after exit(): keep the first error, the
         // one that ended loading.
         if let Some(error) = &self.error {
-            // iOS: winit ends the process inside exit(), so the caller never logs the error.
+            // iOS: the process ends with the loop, after this pass, so the caller never logs the
+            // error.
             #[cfg(target_os = "ios")]
             {
                 log::error!("Horizon: {error:#}");

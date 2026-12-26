@@ -8,7 +8,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 [ -n "${DEVELOPER_DIR:-}" ] || export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 export IPHONEOS_DEPLOYMENT_TARGET=17.0
-cargo build --profile fast -p horizon-ios --target aarch64-apple-ios-sim
+cargo build --profile fast -p horizon-ios --target aarch64-apple-ios-sim --target-dir "$root/target"
 
 app="$root/target/ios-sim/HorizonSim.app"
 rm -rf "$app"
