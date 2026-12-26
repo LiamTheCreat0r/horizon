@@ -6421,6 +6421,7 @@ mod emissive_tests {
 #[cfg(test)]
 mod random_texture_tests {
     use super::*;
+    use horizon_core::geometry::Vec3;
     use horizon_optifine::random_textures::RandomTextures;
     use std::sync::RwLock;
 
@@ -6503,7 +6504,6 @@ mod random_texture_tests {
     /// gaussian offset doubles, and at the default it is the old 0.02.
     #[test]
     fn a_scaled_creepy_endermans_render_offset_scales() {
-        use horizon_core::geometry::Vec3;
         let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
         kind.id = "minecraft:enderman".into();
         kind.species = Species::Enderman;
@@ -6528,7 +6528,6 @@ mod random_texture_tests {
     #[test]
     fn a_scaled_sleepers_bed_offset_is_not_scaled() {
         use crate::mobs::Species;
-        use horizon_core::geometry::Vec3;
         let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
         kind.id = "minecraft:villager".into();
         kind.species = Species::Villager;
@@ -6564,7 +6563,6 @@ mod random_texture_tests {
     /// bed offset is 3.14, not the type's 1.52, and the pose after it doubles.
     #[test]
     fn a_scaled_sleeping_avatar_uses_its_scaled_eye_height() {
-        use horizon_core::geometry::Vec3;
         let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
         kind.id = "minecraft:player".into();
         (kind.width, kind.height, kind.eye_height) = (0.6, 1.8, 1.62);
@@ -6597,7 +6595,6 @@ mod random_texture_tests {
     /// the model's, not 3.75, so the submitted scale is not applied twice.
     #[test]
     fn an_avatar_at_scale_two_scales_its_model_once() {
-        use horizon_core::geometry::Vec3;
         let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
         kind.id = "minecraft:player".into();
         let mut m = Mob::new(1, std::sync::Arc::new(kind), Vec3::ZERO, 0.0);
