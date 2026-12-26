@@ -467,18 +467,22 @@ impl Game<'_> {
             return;
         };
         let started = Instant::now();
-        if let Some(save) = &self.pending_save {
-            // The world is closing: its server takes no other save, so give it the time to end.
-            if save.server_stopping() {
-                while !server.stopped() && started.elapsed() < WAIT {
-                    std::thread::sleep(std::time::Duration::from_millis(10));
-                }
-                if !server.stopped() {
-                    log::warn!("Horizon: the world is not closed after {WAIT:?}");
-                }
+        if self
+            .pending_save
+            .as_ref()
+            .is_some_and(|save| save.server_stopping())
+        {
+            // The world is closing: its server saves it on its own thread, with no frame of this
+            // one needed, and takes no other save. Give it the time to end.
+            while !server.stopped() && started.elapsed() < WAIT {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            if !server.stopped() {
+                log::warn!("Horizon: the world is not closed after {WAIT:?}");
             }
             return;
         }
+        // A save the server is already running ends before it takes this one.
         let (done, saved) = std::sync::mpsc::sync_channel(1);
         let asked = server.post(move |game| {
             let _ = done.send(game.save_game_with(true).map_err(|e| e.to_string()));

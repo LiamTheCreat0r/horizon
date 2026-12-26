@@ -8,6 +8,9 @@
 //! The launcher's own helpers (resources, unzip, the mod registry's checks) are
 //! `horizon-ios-tools`, linked into the app: no game is loaded until Play.
 
+#[cfg(target_os = "ios")]
+mod notice;
+
 use std::ffi::{CStr, c_char, c_int};
 
 /// The game identity marker (`horizon_mod_package::game_identity::MARK`), kept like the official
@@ -33,6 +36,8 @@ pub unsafe extern "C" fn horizon_ios_run(argc: c_int, argv: *const *const c_char
         })
         .collect();
     horizon_client::entry::set_args(args);
+    #[cfg(target_os = "ios")]
+    horizon_client::entry::set_notice(notice::show);
     // As horizon-game's `main` starts it, minus the main-stack check: UIKit owns this thread's
     // stack, and no compile child runs on iOS.
     horizon_game::give_menu_look();

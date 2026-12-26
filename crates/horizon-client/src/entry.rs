@@ -21,6 +21,31 @@ pub fn args() -> Vec<std::ffi::OsString> {
     )
 }
 
+/// ios: shows a title, a message and one button over the game until the player taps it: `true` while
+/// it is up. The host's, since the game's own screens may be what failed.
+#[cfg(target_os = "ios")]
+pub type Notice = fn(title: &str, message: &str, button: &str) -> bool;
+#[cfg(target_os = "ios")]
+static NOTICE: std::sync::OnceLock<Notice> = std::sync::OnceLock::new();
+
+/// ios: how the host shows why loading failed. Set once, before [`prepare`].
+#[cfg(target_os = "ios")]
+pub fn set_notice(notice: Notice) {
+    let _ = NOTICE.set(notice);
+}
+
+/// ios: whether the player is still reading why loading failed.
+#[cfg(target_os = "ios")]
+pub(crate) fn failure_shown(error: &str) -> bool {
+    NOTICE.get().is_some_and(|notice| {
+        notice(
+            "Horizon",
+            error,
+            &horizon_client::lang::get("horizon.no_resources.quit"),
+        )
+    })
+}
+
 /// Validated startup state. No native hooks or workers may run before prepare returns.
 pub struct Startup {
     launch: LaunchArguments,
