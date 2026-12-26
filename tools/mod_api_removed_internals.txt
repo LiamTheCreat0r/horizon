@@ -1011,3 +1011,4 @@ horizon_client::game::native_panel_recipes::Shown::extra_outputs  #29091
 horizon_client::game::native_panel_recipes::Shown::fluid_inputs  #29091
 horizon_client::game::native_panel_recipes::Shown::fluid_outputs  #29091
 horizon_client::game::native_panel_recipes::Shown::slots  #29091
+horizon_client::game::initial_spawn::Game<'_>::spawn_area_missing  kind=method  #29248
