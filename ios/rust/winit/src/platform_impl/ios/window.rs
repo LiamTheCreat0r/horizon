@@ -73,8 +73,9 @@ declare_class!(
     }
 );
 
-/// The host app's first connected `UIWindowScene`, if it uses the UIScene lifecycle.
-fn first_window_scene() -> Option<Retained<NSObject>> {
+/// The host app's `UIWindowScene` a new window goes in, if it uses the UIScene lifecycle: the one
+/// in front, else the closest to it (another in front but inactive, then one in the background).
+fn window_scene() -> Option<Retained<NSObject>> {
     use objc2::runtime::AnyObject;
     unsafe {
         let app: Option<Retained<AnyObject>> =
@@ -83,15 +84,18 @@ fn first_window_scene() -> Option<Retained<NSObject>> {
         let scenes: Retained<AnyObject> = msg_send_id![&app, connectedScenes];
         let all: Retained<AnyObject> = msg_send_id![&scenes, allObjects];
         let count: usize = objc2::msg_send![&all, count];
-        let window_scene = objc2::class!(UIWindowScene);
-        for i in 0..count {
-            let scene: Retained<NSObject> = msg_send_id![&all, objectAtIndex: i];
-            let is_window_scene: bool = objc2::msg_send![&scene, isKindOfClass: window_scene];
-            if is_window_scene {
-                return Some(scene);
-            }
-        }
-        None
+        (0..count)
+            .filter_map(|i| {
+                let scene: Retained<NSObject> = msg_send_id![&all, objectAtIndex: i];
+                let is_window_scene: bool =
+                    objc2::msg_send![&scene, isKindOfClass: objc2::class!(UIWindowScene)];
+                // UISceneActivationState: 0 active in front, 1 inactive in front, 2 in the
+                // background, -1 not connected.
+                let state: isize = objc2::msg_send![&scene, activationState];
+                (is_window_scene && state >= 0).then_some((state, scene))
+            })
+            .min_by_key(|(state, _)| *state)
+            .map(|(_, scene)| scene)
     }
 }
 
@@ -103,8 +107,8 @@ impl WinitUIWindow {
         view_controller: &UIViewController,
     ) -> Retained<Self> {
         // Horizon (embedded mode): under a UIScene lifecycle a window shows only when attached
-        // to a window scene, so take the app's first connected one where there is one.
-        let this: Retained<Self> = match first_window_scene() {
+        // to a window scene, so take the app's active one where there is one.
+        let this: Retained<Self> = match window_scene() {
             Some(scene) => unsafe { msg_send_id![mtm.alloc(), initWithWindowScene: &*scene] },
             None => unsafe { msg_send_id![mtm.alloc(), initWithFrame: frame] },
         };
