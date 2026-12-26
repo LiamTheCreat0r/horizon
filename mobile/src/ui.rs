@@ -30,8 +30,16 @@ fn palette(ui: &Ui) -> theme::Palette {
     }
 }
 
-/// The design system's fonts. Call once, before the first frame.
+/// How far a finger may roll and still press what it touched, in points. egui's own limits are a
+/// mouse's: 6 points and 0.8 seconds, past which the press counts for nothing.
+const FINGER: f32 = 16.0;
+
+/// The design system's fonts, and a finger's touch. Call once, before the first frame.
 pub fn setup(ctx: &egui::Context) {
+    ctx.options_mut(|options| {
+        options.input_options.max_click_dist = FINGER;
+        options.input_options.max_click_duration = f64::INFINITY;
+    });
     let mut fonts = FontDefinitions::empty();
     for (family, name, data) in [
         (
@@ -279,15 +287,26 @@ fn button(ui: &mut Ui, p: &theme::Palette, label: &str, main: bool) -> bool {
         .corner_radius(TOUCH / 2.0)
         .min_size(vec2(0.0, TOUCH));
     // Justified: the button fills the column and its label sits in the middle.
-    ui.vertical_centered_justified(|ui| ui.add(button).clicked())
-        .inner
+    let pressed = ui.vertical_centered_justified(|ui| ui.add(button)).inner;
+    show_press(ui, p, &pressed, TOUCH / 2.0);
+    pressed.clicked()
+}
+
+/// Dims a control while a finger is on it, so the player sees that it answers.
+fn show_press(ui: &Ui, p: &theme::Palette, control: &egui::Response, radius: f32) {
+    if control.is_pointer_button_down_on() {
+        let veil = color(p.page).gamma_multiply(0.35);
+        ui.painter().rect_filled(control.rect, radius, veil);
+    }
 }
 
 fn quiet_button(ui: &mut Ui, p: &theme::Palette, label: &str) -> bool {
     let button = egui::Button::new(text(label, theme::UI, p.ink_soft))
         .frame(false)
         .min_size(vec2(TOUCH, TOUCH));
-    ui.add(button).clicked()
+    let pressed = ui.add(button);
+    show_press(ui, p, &pressed, theme::RADIUS);
+    pressed.clicked()
 }
 
 fn percent(progress: &Progress) -> String {

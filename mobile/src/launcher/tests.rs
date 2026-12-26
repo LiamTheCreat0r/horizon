@@ -295,3 +295,46 @@ fn a_build_without_tables_offers_no_download() {
     std::fs::write(shared.join("horizon-facts-9.9.zip"), "zip").unwrap();
     assert_eq!(setup.launcher().view().game, Game::Missing);
 }
+
+/// A finger rolls a few points as it presses, and rests longer than a mouse click.
+#[test]
+fn a_finger_presses_a_button_without_holding_still() {
+    let setup = Setup::new();
+    let launcher = setup.launcher();
+    let shown = launcher.clone();
+    let mut screen = Harness::builder().with_size([390.0, 780.0]).build_ui_state(
+        move |ui, drawn: &mut bool| {
+            if std::mem::replace(drawn, true) {
+                ui::show(ui, &shown, egui::Margin::ZERO);
+            } else {
+                ui::setup(ui.ctx());
+            }
+        },
+        false,
+    );
+    screen.run_steps(3);
+    let at = screen
+        .get_by_label("Sign in with Microsoft")
+        .rect()
+        .center();
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    screen.event(egui::Event::PointerMoved(at));
+    screen.event(button(at, true));
+    screen.step();
+    let mut finger = at;
+    // 1.2 s, rolling 10 points.
+    for _ in 0..10 {
+        finger.y += 1.0;
+        screen.event(egui::Event::PointerMoved(finger));
+        screen.run_steps(8);
+    }
+    screen.event(button(finger, false));
+    screen.event(egui::Event::PointerGone);
+    screen.run_steps(2);
+    assert_ne!(launcher.view().sign_in, SignIn::Idle);
+}
