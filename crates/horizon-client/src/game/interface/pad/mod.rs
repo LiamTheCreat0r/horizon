@@ -735,6 +735,11 @@ impl Game<'_> {
         // A short tap may already be up in Edges but still await its simulation tick.
         for button in Button::ALL {
             for action in std::mem::take(&mut self.pad.actions[button as usize]) {
+                // A finger on the same touch button still holds it.
+                #[cfg(target_os = "ios")]
+                if self.touch_holds(action) {
+                    continue;
+                }
                 if let Err(e) = self.pad_action(action, false) {
                     log::warn!("Horizon: releasing controller action {action}: {e}");
                 }

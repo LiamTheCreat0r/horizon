@@ -737,6 +737,8 @@ impl Game<'_> {
 
     /// Turns the view by what the devices give this frame (`Entity.turn`).
     pub(super) fn input_look(&mut self, seconds: f32) {
+        #[cfg(target_os = "ios")]
+        self.touch_frame();
         // A scripted run turns the view only as its script says.
         if self.input_source_muted() {
             return;
@@ -747,8 +749,6 @@ impl Game<'_> {
             Some(None) => {}
             None => self.pad_look(seconds),
         }
-        #[cfg(target_os = "ios")]
-        self.touch_frame();
     }
 
     /// The keyboard or mouse acted in play (a key or button pressed): it has control again, though
