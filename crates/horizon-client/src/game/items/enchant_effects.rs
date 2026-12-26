@@ -337,7 +337,7 @@ impl Game<'_> {
             return amount;
         }
         let ctx = EffectContext {
-            tool: Some(&stack.item),
+            tool: Some(stack),
             items: Some(world_items!(self)),
             ..Default::default()
         };
@@ -1268,15 +1268,17 @@ impl Game<'_> {
         }
     }
 
-    fn hit_place(&self, origin: Option<[f64; 3]>) -> horizon_world::loot::LootPlace {
+    pub(in crate::game) fn hit_place(&self, origin: Option<[f64; 3]>) -> horizon_world::loot::LootPlace {
         horizon_world::loot::LootPlace {
             origin,
             level: Some(horizon_world::loot::LootLevel {
                 dimension: self.dim.id().to_owned(),
                 game_time: self.world.game_time,
                 day_time: self.world.day_time,
-                raining: self.world.weather.levels(1.0).0 > 0.2,
+                raining: self.weather_levels(1.0).0 > 0.2,
                 thundering: self.thundering_now(),
+                clocks: self.loot_clocks(),
+                int_providers: world_providers!(self).shared_ints(),
             }),
             ..Default::default()
         }
@@ -2089,7 +2091,7 @@ impl Game<'_> {
             };
             let vanilla_repair = repair_from_xp(
                 &world_stations!(self).enchantments,
-                Some(world_items!(self)),
+                world_items!(self),
                 &stack,
                 amount,
                 &mut self.world.random,
@@ -2197,15 +2199,9 @@ impl Game<'_> {
     /// how many of the ammunition stack one drawn projectile uses (1, or the
     /// weapon's enchantments' `ammo_use` over 1, as an int). `ProjectileWeaponItem.useAmmo`
     /// reads 0 as an intangible projectile and a count over the stack as none.
-    pub(super) fn process_ammo_use(&mut self, weapon: &ItemStack, ammo: &str) -> i32 {
+    pub(super) fn process_ammo_use(&mut self, weapon: &ItemStack, ammo: &ItemStack) -> i32 {
         let e = &world_stations!(self).enchantments;
-        e.process_ammo_use(
-            weapon,
-            ammo,
-            Some(world_items!(self)),
-            &mut self.world.random,
-            1,
-        )
+        e.process_ammo_use(weapon, ammo, world_items!(self), &mut self.world.random, 1)
     }
     /// Soul Speed (`data/minecraft/enchantment/soul_speed.json`), the parts of
     /// `Enchantment.runLocationChangedEffects` and `tick` that file uses. The
@@ -2783,14 +2779,14 @@ fn mending_entries(
 /// `LootContextParams.TOOL`, so `minecraft:match_tool` judges that item.
 pub(in crate::game) fn repair_from_xp(
     enchantments: &Enchantments,
-    items: Option<&Items>,
+    items: &Items,
     stack: &ItemStack,
     amount: u32,
     random: &mut LegacyRandom,
 ) -> u32 {
     let ctx = EffectContext {
-        tool: Some(&stack.item),
-        items,
+        tool: Some(stack),
+        items: Some(items),
         ..Default::default()
     };
     enchantments.modify_value(
@@ -3633,18 +3629,19 @@ mod tests {
             stack
         };
         let mut random = LegacyRandom::new(7);
+        let items = Items::empty();
         // The sword matches: 5 xp repairs 10 of the stack's 20 damage and uses
         // it all up; 2 damage would eat 1 xp (2 * 5 / 10, vanilla's integer
         // order) and leave 4.
         let sword = gated("minecraft:diamond_sword");
-        let to_repair = repair_from_xp(&e, None, &sword, 5, &mut random);
+        let to_repair = repair_from_xp(&e, &items, &sword, 5, &mut random);
         assert_eq!(to_repair, 10);
         assert_eq!(repaired_and_left(5, sword.damage, to_repair), (10, 0));
         assert_eq!(repaired_and_left(5, 2, to_repair), (2, 4));
         // The axe matches no tool condition: 1 xp per damage point, so 5 xp
         // repairs 5 damage; 2 damage would eat 2 xp and leave 3.
         let axe = gated("minecraft:diamond_axe");
-        let to_repair = repair_from_xp(&e, None, &axe, 5, &mut random);
+        let to_repair = repair_from_xp(&e, &items, &axe, 5, &mut random);
         assert_eq!(to_repair, 5);
         assert_eq!(repaired_and_left(5, axe.damage, to_repair), (5, 0));
         assert_eq!(repaired_and_left(5, 2, to_repair), (2, 3));

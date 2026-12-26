@@ -672,7 +672,7 @@ pub(crate) fn send_occluded_event_for_all_windows(application: &UIApplication, o
     send_window_event_for_all_windows(application, WindowEvent::Occluded(occluded));
 }
 
-/// Horizon iOS: one window event to every winit window.
+/// Horizon iOS: one window event to every winit window; gaining the focus only to the key window.
 pub(crate) fn send_window_event_for_all_windows(application: &UIApplication, event: WindowEvent) {
     let mtm = MainThreadMarker::from(application);
 
@@ -686,6 +686,9 @@ pub(crate) fn send_window_event_for_all_windows(application: &UIApplication, eve
                 let ptr: *const WinitUIWindow = ptr.cast();
                 &*ptr
             };
+            if event == WindowEvent::Focused(true) && !window.isKeyWindow() {
+                continue;
+            }
             events.push(EventWrapper::StaticEvent(Event::WindowEvent {
                 window_id: RootWindowId(window.id()),
                 event: event.clone(),

@@ -17,8 +17,8 @@ CompositeLootItemCondition.Builder	skip:java		builder (addTerm)
 ConditionUserBuilder	skip:java		builder interface for loot conditions
 DamageSourceCondition.test	port	crates/horizon-world/src/loot.rs::Context::condition	damage_source_properties arm (mob death loot)
 EnchantmentActiveCheck.test	inline	crates/horizon-client/src/game/items/enchant_effects.rs::Game::tick_soul_speed	the soul speed modifiers switch on and off here; the ENCHANTMENT_ACTIVE flag itself is not read as a condition
-EntityHasScoreCondition.hasScore	missing		named Game predicates support this/constant ranges in advancements::conditions; the separate global loot.rs::condition engine and score providers remain unsupported
-EntityHasScoreCondition.test	missing		same global-loot gap as hasScore; named Game this/constant ranges use the actual holder snapshot via Game::check_predicate
+EntityHasScoreCondition.hasScore	port	crates/horizon-world/src/loot.rs::Context::condition	entity loot tables; predicates and advancements in advancements.rs::condition_leaf; gap: minor: tables the horizon-items engine rolls (blocks, gifts) do not read it
+EntityHasScoreCondition.test	port	crates/horizon-world/src/loot.rs::Context::condition	entity loot tables; predicates and advancements in advancements.rs::condition_leaf; gap: minor: tables the horizon-items engine rolls (blocks, gifts) do not read it
 EntityHasScoreCondition.validate	skip:data		datapack validation
 EnvironmentAttributeCheck.createCodec	skip:java		codec
 EnvironmentAttributeCheck.test	missing		no `environment_attribute_check` arm in `loot.rs::condition`; no vanilla data uses it
@@ -40,8 +40,8 @@ MatchBlock.blockMatches	skip:java		static builder
 MatchBlock.getReferencedContextParams	skip:data		validation metadata for context params
 MatchBlock.test	port	crates/horizon-items/src/items.rs::LootContext::condition	match_block arm: block id, state and property ranges, and the block entity collected `components` via loot.rs::LootPlace.block_entity_components; gap: minor: the block-entity `nbt` and the `predicates` map are not read
 MatchTool.test	port	crates/horizon-items/src/items.rs::LootContext::condition	match_tool arm: item ids and tags, enchantment level ranges and the custom_data predicate; other ItemPredicate parts are not read
-TimeCheck	missing		no `time_check` arm in `loot.rs::condition`; no vanilla data file uses it, so only a datapack reaches it
-WeatherCheck.test	port	crates/horizon-client/src/advancements.rs::conditions	named command predicates compare both optional fields against Game View's effective weather; channeling remains a separate thunder-only caller
+TimeCheck	port	crates/horizon-world/src/loot/level_checks.rs::time_check
+WeatherCheck.test	port	crates/horizon-world/src/loot/level_checks.rs::weather_check	both loot engines and the predicate view call it
 NbtProviders	skip:data		registry bootstrap
 AggregateProvider	skip:java		codec only
 BinaryProvider.mapCodec	skip:java		codec

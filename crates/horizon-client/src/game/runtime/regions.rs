@@ -580,6 +580,9 @@ impl Spares {
         // in its host shell (taken back first: `Game::take_waiting_pearls_back` at the give sites
         // that end a region's life, and by the take-backs that empty the shell on a landing or a
         // merge). A shell that rides into the pool with pearls strands them between levels.
+        // A recycled shell runs no old tests: clear them and any active test environment.
+        game.reset_game_tests_on_recycle();
+        game.debug_charts.reset();
         // Replace the level's streamer with a dormant placeholder and tear down the old streamer
         // (generator workers, protos, light views, in-flight job registration) off the server thread.
         let dormant = game.streaming.dormant();
@@ -1389,6 +1392,10 @@ impl Game<'_> {
         // The task queues are the server's, one set for all its games, and so is the global tick.
         self.regions.tasks = Arc::clone(&from.regions.tasks);
         self.regions.global = Arc::clone(&from.regions.global);
+        self.serving_flags = from
+            .serving_flags
+            .clone()
+            .or_else(|| from.serving.as_ref().map(|s| s.debug_flags()));
         // The native mods' open world: the same handles, delayed tasks, HTTP queue and detached command replies on every thread.
         self.native_lifecycle
             .share_world_from(&from.native_lifecycle);
@@ -1438,17 +1445,17 @@ impl Game<'_> {
     /// What a command is parsed against, as the server's game has it: the command tree and the registries (item
     /// ids, effects, recipes, functions, loot tables...). A region runs its players' commands itself, so
     /// `/give Bob minecraft:diamond` must find the item there. Built once by the server and copied when a
-    /// table it holds has a different size (a datapack reload), not at every lend.
+    /// datapack reload changes the server's revision, not at every lend.
     fn copy_command_tables_from(&mut self, from: &Game<'_>) {
         // The functions a command runs (`/function`, a command block's), loaded by the server's game.
-        self.fns.share_from(&from.fns);
+        let fns_changed = self.fns.share_from(&from.fns);
         let (a, b) = (&self.ui.registries, &from.ui.registries);
         let same = a.items.len() == b.items.len()
             && a.functions.len() == b.functions.len()
             && a.recipes.len() == b.recipes.len()
             && a.loot_tables.len() == b.loot_tables.len()
             && a.effects.len() == b.effects.len();
-        if same && !a.items.is_empty() {
+        if same && !fns_changed && !a.items.is_empty() {
             return;
         }
         let permission = self.ui.registries.permission;
@@ -2024,6 +2031,8 @@ impl Game<'_> {
         self.lan_global_events.append(&mut w.lan_global_events);
         self.level_teleports.append(&mut w.level_teleports);
         self.server_trips.append(&mut w.server_trips);
+        // The region's running game tests move with its chunks and its test block.
+        self.take_game_tests_back(w);
         std::mem::take(&mut w.rand_sequences)
     }
 }
@@ -3298,6 +3307,7 @@ impl Game<'_> {
         use super::region_profile::{Phase, lap};
         self.update_chunk_tickets();
         steps.lap("region_tickets");
+        self.tier_terrain();
         self.score_destroyed_entities();
         // Prime sculk trackers before any entity moves this tick, so a listener that arrived between ticks
         // baselines start-of-tick state rather than folding this tick's movement into the baseline.
@@ -3467,6 +3477,7 @@ impl Game<'_> {
         // (`tick_world`): the chunks its own streamer loaded before this pass have their entities loaded from the
         // next, and block-tick from then on. Without it they stayed pending: no furnace or hopper there ever ticked.
         self.world.entities_pending.clear();
+        self.tick_game_tests();
         // Sleep: the night is skipped by the server, which sums what the regions report; a skipped night wakes
         // this region's players too.
         let dim_id = self.dim.id();
@@ -3655,6 +3666,7 @@ impl Game<'_> {
         self.save_region_if_due();
         detail_lap(Phase::Save);
         steps.lap("region_save");
+        self.publish_server_debug(self.dim);
         Ok(())
     }
 }
@@ -3719,6 +3731,10 @@ impl Game<'_> {
             return report;
         };
         self.release_left_sections(&link);
+        // A running game test stays on one game: do not split its region until it ends.
+        if self.has_active_game_tests() {
+            return report;
+        }
         let Some(host) = self.lan.as_ref() else {
             return report;
         };
@@ -4212,6 +4228,18 @@ impl Game<'_> {
             // A command one of them has run and the other has still queued would run twice for the entities of
             // the first: the merge waits for the other's next tick.
             if self.regions.tasks.merge_would_repeat(a, b) {
+                continue;
+            }
+            // Two active test runners cannot share one game: keep both regions ticking until one finishes.
+            if set.games[ia]
+                .game
+                .as_ref()
+                .is_some_and(|g| g.has_active_game_tests())
+                && set.games[ib]
+                    .game
+                    .as_ref()
+                    .is_some_and(|g| g.has_active_game_tests())
+            {
                 continue;
             }
             let now = std::time::Instant::now();
@@ -6866,11 +6894,28 @@ pub(super) mod tests {
         dim: Dim,
         test: impl FnOnce(&mut Game<'_>, Arc<Spares>) + Send + 'static,
     ) {
-        crate::game::region_teleport_tests::on_server_stack(move || on_worker_region(dim, test));
+        with_worker_region_view(dim, 2, test);
+    }
+
+    /// [`with_worker_region`] with a view distance in chunks around the player's chunk.
+    pub(super) fn with_worker_region_view(
+        dim: Dim,
+        view: i32,
+        test: impl FnOnce(&mut Game<'_>, Arc<Spares>) + Send + 'static,
+    ) {
+        crate::game::region_teleport_tests::on_server_stack(move || on_worker_region_view(dim, view, test));
     }
 
     /// [`with_worker_region`] on the thread it is called on, for a test that installs mods there first.
     pub(super) fn on_worker_region(dim: Dim, test: impl FnOnce(&mut Game<'_>, Arc<Spares>)) {
+        on_worker_region_view(dim, 2, test);
+    }
+
+    pub(super) fn on_worker_region_view(
+        dim: Dim,
+        view: i32,
+        test: impl FnOnce(&mut Game<'_>, Arc<Spares>),
+    ) {
         crate::game::native_guest_turn_tests::with_guests(|game| {
             if game.dim != dim {
                 game.dim = dim;
@@ -6900,7 +6945,7 @@ pub(super) mod tests {
                 }
             }
             game.streaming.paused = true;
-            let cut = Regions::new([(0, 0)], &[(0, 0)], 2);
+            let cut = Regions::new([(0, 0)], &[(0, 0)], view);
             let shared = Arc::new(SetShared::default());
             let spares = Arc::<Spares>::default();
             let area = cut.area_of(0);
@@ -7074,6 +7119,310 @@ pub(super) mod tests {
                     region_is_spent(&g),
                     "region is spent once all families are empty"
                 );
+            });
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn worker_region_packs_out_of_simulation_range_terrain() {
+        with_worker_region_view(Dim::Overworld, 4, |game, _| {
+            game.settings.simulation_distance = 2;
+            let stone = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:stone")
+                .unwrap();
+            let mut far = horizon_client::chunk::Chunk::empty(8, 0);
+            far.lit = true;
+            game.world.chunks.insert((8, 0), Arc::new(far));
+            game.world.set(128, 64, 0, stone).unwrap();
+            let packed = |game: &Game<'_>| {
+                game.world.chunks.get(&(8, 0)).is_some_and(|chunk| {
+                    chunk.sections.iter().any(|s| s.blocks.is_compressed())
+                })
+            };
+            assert!(!packed(game), "precondition: the far chunk starts unpacked");
+            game.ticks = 0;
+            game.tick_region_phases().unwrap();
+            game.ticks = 250;
+            game.tick_region_phases().unwrap();
+            assert!(
+                packed(game),
+                "a worker region tick must pack terrain out of simulation range"
+            );
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn worker_region_does_not_emit_dedicated_tick_sample() {
+        use horizon_protocol::packets::play::debug_subscription::DEDICATED_SERVER_TICK_TIME;
+        with_worker_region(Dim::Overworld, |game, _| {
+            game.options.execution_role = crate::game::execution_role::ExecutionRole::DedicatedServer;
+            let hub = &mut game.lan.as_mut().unwrap().hub;
+            hub.update_guest(12, |g| g.permission = 4).unwrap();
+            hub.request_debug_subscriptions(12, &[DEDICATED_SERVER_TICK_TIME]);
+            game.tick_region_phases().unwrap();
+            assert_eq!(
+                game.debug_charts.tick_times.len(),
+                0,
+                "a worker region tick must not log a region-scoped tick-time sample"
+            );
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn worker_region_publishes_server_debug_values() {
+        with_worker_region(Dim::Overworld, |game, _| {
+            game.share_debug_request_for_test([8, 64, 8], false);
+            assert!(!game.shared_debug_has_heights_for_test());
+            game.tick_region_phases().unwrap();
+            assert!(
+                game.shared_debug_has_heights_for_test(),
+                "a worker region must publish its F3 server values to the shared flags"
+            );
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn worker_region_invalidates_and_clears_unloaded_server_debug_values() {
+        with_worker_region(Dim::Overworld, |game, _| {
+            game.share_debug_request_for_test([8, 64, 8], false);
+            game.tick_region_phases().unwrap();
+            assert!(game.shared_debug_has_heights_for_test());
+
+            // Moving F3 to another chunk drops the old response before the next tick.
+            game.change_shared_debug_request_for_test(Some([648, 64, 8]), false);
+            assert!(
+                !game.shared_debug_has_heights_for_test(),
+                "a changed request must not show the previous chunk's values"
+            );
+            game.tick_region_phases().unwrap();
+            assert!(
+                !game.shared_debug_has_heights_for_test(),
+                "a worker that owns no requested chunk must not publish stale values"
+            );
+
+            // A non-owning worker sharing the flags must not clear another worker's valid response.
+            game.change_shared_debug_request_for_test(Some([8, 64, 8]), false);
+            game.tick_region_phases().unwrap();
+            assert!(game.shared_debug_has_heights_for_test());
+            let mut other = spare_game(game);
+            other.dim = game.dim;
+            other.regions.worker = true;
+            other.world.chunks.clear();
+            let mut link = game.regions.link.as_ref().unwrap().clone();
+            link.id = 8;
+            other.regions.link = Some(link);
+            other.copy_shared_debug_flags_for_test(game);
+            other.publish_server_debug_for_test();
+            assert!(
+                game.shared_debug_has_heights_for_test(),
+                "a non-owning worker must not clear another worker's response"
+            );
+
+            // The owning worker clears old values when its requested chunk unloads.
+            game.world.chunks.remove(&(0, 0));
+            game.tick_region_phases().unwrap();
+            assert!(
+                !game.shared_debug_has_heights_for_test(),
+                "an owning worker publishes the unloaded fallback for its own unloaded chunk"
+            );
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn worker_region_ticks_game_tests() {
+        with_worker_region(Dim::Overworld, |game, _| {
+            game.install_region_game_test();
+            assert!(!game.region_game_test_passed());
+            game.tick_region_phases().unwrap();
+            assert!(
+                game.region_game_test_passed(),
+                "a worker region tick must progress its game tests"
+            );
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn guest_started_game_test_defers_region_split_until_it_finishes() {
+        crate::game::region_teleport_tests::on_server_stack(|| {
+            region_of_two_far_players(|a, spare, shared, spares| {
+                let world = tempfile::tempdir().unwrap();
+                a.world_root = world.path().to_path_buf();
+                let generated = world.path().join("generated/minecraft/structures");
+                std::fs::create_dir_all(&generated).unwrap();
+                std::fs::copy(
+                    a.options.resources.join("data/minecraft/structure/empty.nbt"),
+                    generated.join("empty.nbt"),
+                )
+                .unwrap();
+                spares.give(spare);
+                a.streaming.paused = true;
+                a.ensure_datapacks();
+                a.snapshot_test_defs().unwrap();
+                let hub = &mut a.lan.as_mut().unwrap().hub;
+                hub.config.guest_commands = true;
+                hub.update_guest(12, |g| {
+                    g.permission = 2;
+                    g.placed = true;
+                    g.loaded = true;
+                })
+                .unwrap();
+                assert!(
+                    a.run_guest_command(crate::game::lan_actions::GuestCommand {
+                        conn: 12,
+                        command: "test run minecraft:always_pass".into(),
+                        permission: 2,
+                        integrated: false,
+                        quiet: false,
+                    }),
+                    "the guest starts a game test in its region"
+                );
+                assert!(a.region_has_active_game_tests_for_test());
+
+                let id = a.regions.link.as_ref().unwrap().id;
+                let report = a.region_topology();
+                assert!(
+                    report.born.is_empty(),
+                    "an active game test must keep its region whole"
+                );
+                assert_eq!(
+                    shared.map.owner_of_chunk((300, 0)).unwrap().id,
+                    id,
+                    "the far chunks stay in the test's region"
+                );
+
+                let mut result_lines = Vec::new();
+                let mut passed = false;
+                for _ in 0..20 {
+                    a.tick_region_phases().unwrap();
+                    result_lines.extend(a.region_game_test_result_lines_for_test());
+                    if a.region_game_test_passed() {
+                        passed = true;
+                        break;
+                    }
+                }
+                assert!(passed, "the test finishes in its region");
+                for _ in 0..3 {
+                    a.tick_region_phases().unwrap();
+                    result_lines.extend(a.region_game_test_result_lines_for_test());
+                }
+                assert_eq!(
+                    result_lines
+                        .iter()
+                        .filter(|line| line.contains("passed!"))
+                        .count(),
+                    1,
+                    "the test result is reported exactly once: {result_lines:?}"
+                );
+
+                let report = a.region_topology();
+                assert_eq!(
+                    report.born.len(),
+                    1,
+                    "the region splits normally after the test finishes"
+                );
+            });
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn guest_started_game_test_survives_region_merge_and_reports_once() {
+        crate::game::region_teleport_tests::on_server_stack(|| {
+            region_of_two_far_players(|a, spare, shared, spares| {
+                let world = tempfile::tempdir().unwrap();
+                a.world_root = world.path().to_path_buf();
+                let generated = world.path().join("generated/minecraft/structures");
+                std::fs::create_dir_all(&generated).unwrap();
+                std::fs::copy(
+                    a.options.resources.join("data/minecraft/structure/empty.nbt"),
+                    generated.join("empty.nbt"),
+                )
+                .unwrap();
+                spares.give(spare);
+                a.streaming.paused = true;
+                let mut born = a.region_topology().born.into_iter().next().unwrap();
+                born.game.streaming.paused = true;
+                born.game.build_registries();
+                born.game.ensure_datapacks();
+                born.game.snapshot_test_defs().unwrap();
+                let hub = &mut born.game.lan.as_mut().unwrap().hub;
+                hub.config.guest_commands = true;
+                hub.update_guest(13, |g| {
+                    g.permission = 2;
+                    g.placed = true;
+                    g.loaded = true;
+                })
+                .unwrap();
+                assert!(
+                    born.game.run_guest_command(crate::game::lan_actions::GuestCommand {
+                        conn: 13,
+                        command: "test run minecraft:always_pass".into(),
+                        permission: 2,
+                        integrated: false,
+                        quiet: false,
+                    }),
+                    "the guest starts a game test in its region"
+                );
+                assert!(born.game.region_has_active_game_tests_for_test());
+                assert!(!a.region_has_active_game_tests_for_test());
+
+                let id = a.regions.link.as_ref().unwrap().id;
+                shared.map.reassign(born.id, id);
+                a.absorb_region(&mut born.game);
+                assert!(
+                    born.game.region_game_tests_empty_for_test(),
+                    "the absorbed shell keeps no test runner"
+                );
+                assert!(
+                    a.region_has_active_game_tests_for_test(),
+                    "the active runner moves to the absorbing region with its test block"
+                );
+
+                let mut result_lines = Vec::new();
+                let mut passed = false;
+                for _ in 0..20 {
+                    a.tick_region_phases().unwrap();
+                    result_lines.extend(a.region_game_test_result_lines_for_test());
+                    if a.region_game_test_passed() {
+                        passed = true;
+                        break;
+                    }
+                }
+                assert!(passed, "the merged region finishes the guest's test");
+                for _ in 0..3 {
+                    a.tick_region_phases().unwrap();
+                    result_lines.extend(a.region_game_test_result_lines_for_test());
+                }
+                assert_eq!(
+                    result_lines
+                        .iter()
+                        .filter(|line| line.contains("passed!"))
+                        .count(),
+                    1,
+                    "the test result is reported exactly once: {result_lines:?}"
+                );
+
+                // Spares::give also clears a stale runner and the tick-chart clock.
+                let mut dirty = spare_game(a);
+                dirty.install_region_game_test();
+                dirty
+                    .debug_charts
+                    .log_tick(std::time::Instant::now(), std::time::Duration::from_millis(1));
+                assert_eq!(dirty.debug_charts.tick_times.len(), 1);
+                spares.give(dirty);
+                let recycled = spares.take().unwrap();
+                assert!(recycled.region_game_tests_empty_for_test());
+                assert_eq!(recycled.debug_charts.tick_times.len(), 0);
+                spares.give(recycled);
             });
         });
     }

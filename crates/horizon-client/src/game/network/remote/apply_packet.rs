@@ -3,6 +3,19 @@
 use super::*;
 use mod_api::DimensionTransitionCause;
 
+/// The players a server can make the client keep; a whole network's list is a few thousand.
+pub(super) const MOST_PLAYERS: usize = 8192;
+/// The cooldown groups a server can make the client keep: it names them, and each tick reads them all.
+pub(super) const MOST_REMOTE_COOLDOWNS: usize = 4096;
+
+/// Leaves out what no display name or skin needs.
+fn drop_long_properties(entries: &mut [horizon_protocol::packets::play::PlayerInfo]) {
+    for e in entries {
+        e.properties
+            .retain(|p| p.value.len() + p.signature.as_ref().map_or(0, String::len) <= 32 << 10);
+    }
+}
+
 impl Game<'_> {
     pub(super) fn apply_packet_body(&mut self, packet: C) -> Result<()> {
         self.observe_client_packet(&packet);
@@ -533,7 +546,11 @@ impl Game<'_> {
                 // anything is removed, sounded or spawned. The gate is the
                 // roster entry alone (`tab_players`, vanilla's
                 // `playerInfoMap`): a known-but-unlisted player still spawns.
+                // A recording strips other profiles and randomizes the spawn UUID.
+                // Only its own synthetic session can use that UUID alone: the
+                // nameless level player below wears its default skin, off the list.
                 if kind == "minecraft:player"
+                    && !self.replay.owns_session()
                     && self
                         .remote
                         .as_ref()
@@ -543,6 +560,28 @@ impl Game<'_> {
                         "Server attempted to add player prior to sending player info (Player id {})",
                         horizon_protocol::crypto::uuid_string(p.uuid)
                     );
+                    return Ok(());
+                }
+                // EntityLookup.add: an entity whose UUID another one holds never gets its id,
+                // so no later packet finds it (SetPassengers seats the others without it).
+                // ClientLevel.addEntity has removed the id's old entity by then.
+                // shortcut: vanilla's copy still ticks and collides in its section, unseen;
+                // keep it apart from `entities` if a server ever relies on that.
+                if self
+                    .remote
+                    .as_ref()
+                    .is_some_and(|r| r.uuid_taken(p.id, p.uuid))
+                {
+                    log::warn!(
+                        "Duplicate entity UUID {}: {kind} {}",
+                        horizon_protocol::crypto::uuid_string(p.uuid),
+                        p.id
+                    );
+                    if self.tracks_remote_entity(p.id) {
+                        return self.apply_packet_body(C::RemoveEntities(play::RemoveEntities {
+                            ids: vec![p.id],
+                        }));
+                    }
                     return Ok(());
                 }
                 self.audio.remove_sound_entity(p.id as u32);
@@ -2048,7 +2087,9 @@ impl Game<'_> {
                 let group: Arc<str> = Arc::from(p.group.as_str());
                 if p.duration == 0 {
                     self.cooldowns.remove(&group);
-                } else {
+                } else if self.cooldowns.len() < MOST_REMOTE_COOLDOWNS
+                    || self.cooldowns.is_on_cooldown(&group)
+                {
                     self.cooldowns.add(group, p.duration);
                 }
             }
@@ -2213,7 +2254,8 @@ impl Game<'_> {
                 });
             }
             C::DeleteChat(p) => self.handle_delete_chat(&p.signature)?,
-            C::PlayerInfoUpdate(p) => {
+            C::PlayerInfoUpdate(mut p) => {
+                drop_long_properties(&mut p.entries);
                 let mut added_players = Vec::new();
                 if let Some(r) = self.remote.as_mut() {
                     // handlePlayerInfoUpdate: new entries first, then every
@@ -2222,6 +2264,12 @@ impl Game<'_> {
                     // player's validator is made again when their chat is next read.
                     if p.actions & 2 != 0 {
                         for e in &p.entries {
+                            // Its own limit: sessions must not take the player list's room.
+                            if r.chat_sessions.len() >= MOST_PLAYERS
+                                && !r.chat_sessions.contains_key(&e.uuid)
+                            {
+                                continue;
+                            }
                             r.chat_sessions.insert(e.uuid, e.chat_session.clone());
                             r.chat_validators.remove(&e.uuid);
                         }
@@ -2230,6 +2278,9 @@ impl Game<'_> {
                         for e in &p.entries {
                             if let Some(name) = &e.name {
                                 if !r.tab_players.contains_key(&e.uuid) {
+                                    if r.tab_players.len() >= MOST_PLAYERS {
+                                        continue;
+                                    }
                                     added_players.push((e.uuid, name.clone()));
                                 }
                                 r.tab_players.entry(e.uuid).or_insert_with(|| {
@@ -2309,7 +2360,9 @@ impl Game<'_> {
                                 None => {}
                             }
                         }
-                        if let Some(name) = e.name {
+                        if let Some(name) = e.name
+                            && r.tab_players.contains_key(&e.uuid)
+                        {
                             r.players.insert(e.uuid, name);
                         }
                     }
