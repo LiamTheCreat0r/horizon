@@ -16,7 +16,7 @@
         android:extractNativeLibs="false"
         android:hasCode="true"
         android:icon="@drawable/icon"
-        android:label="Horizon"
+        android:label="Horizon Launcher"
         android:theme="@android:style/Theme.DeviceDefault.DayNight">
         <activity
             android:name="android.app.NativeActivity"
