@@ -30,7 +30,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 /// The game, when the app has it: ios/rust/horizon-ios in the game's repository.
 private enum Game {
-    typealias Run = @convention(c) (Int32, UnsafePointer<UnsafePointer<CChar>?>?) -> Never
+    typealias Run = @convention(c) (Int32, UnsafePointer<UnsafePointer<CChar>?>?) -> Void
 
     static func load() -> Run? {
         guard let frameworks = Bundle.main.privateFrameworksPath,
