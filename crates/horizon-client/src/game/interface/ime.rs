@@ -126,7 +126,10 @@ impl Game<'_> {
     /// (`TextInputManager.setTextInputArea`, in window pixels).
     pub(super) fn flush_ime(&mut self, hud: &mut HudBatch) {
         preedit::draw_overlay(hud, &self.gui.atlas);
-        let Some([x0, y0, x1, y1]) = preedit::take_text_input_area() else {
+        let area = preedit::take_text_input_area();
+        #[cfg(target_os = "android")]
+        self.lift_over_keyboard(hud, area);
+        let Some([x0, y0, x1, y1]) = area else {
             return;
         };
         let scale = hud.scale;
@@ -147,6 +150,25 @@ impl Game<'_> {
             );
             self.ime_area = Some(area);
         }
+    }
+
+    /// The on-screen keyboard covers the bottom of the window: moves the frame up until the text
+    /// box at `area` shows above it. Touches land where the frame moved to (`touch_lift`).
+    #[cfg(target_os = "android")]
+    fn lift_over_keyboard(&self, hud: &mut HudBatch, area: Option<[f32; 4]>) {
+        /// Room between the text and the keyboard, GUI pixels: the box's own border.
+        const MARGIN: f32 = 6.0;
+        let covered = horizon_client::entry::keyboard_height() as f32 / hud.scale;
+        let up = match area {
+            Some([_, _, _, bottom]) if self.ime_allowed && covered > 0.0 => {
+                (bottom + MARGIN - (hud.height - covered)).clamp(0.0, covered)
+            }
+            _ => 0.0,
+        };
+        if up > 0.0 {
+            hud.lift(up);
+        }
+        self.touch_lift(up * hud.scale);
     }
 
     /// Text the input method committed (`WindowEvent::Ime(Commit)`).

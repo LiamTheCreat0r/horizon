@@ -3,7 +3,8 @@
 //! drive the game through the same paths a controller does: the left stick (`pad_move_axes`),
 //! the view turn (`input_look`) and the bound actions (`pad_action`), so every mapping and
 //! rule the pad follows holds for touch too. Out of play (title, menus, inventories) a finger is
-//! the mouse: it moves the pointer and holds the left button.
+//! the mouse: it moves the pointer and holds the left button. Dragged up or down over a list it
+//! scrolls it.
 //!
 //! In play, with the upstream touch layout (`horizon_client_render::touch::layout`, crosshair scheme):
 //! a finger on the joystick's side (the left, or the right for left-handed players) is a joystick
@@ -37,6 +38,14 @@ const HOLD: Duration = Duration::from_millis(350);
 /// How far a finger may drift (fraction of the height) and still count as still.
 const STILL: f32 = 0.025;
 
+/// What one wheel step scrolls, about: vanilla's lists move half a row, 9 to 18 GUI pixels, and
+/// the creative grid one row of 18.
+const WHEEL_STEP: f32 = 12.5;
+/// A line of chat (GUI pixels), at the default line spacing.
+const CHAT_LINE: f32 = 9.0;
+/// How near a scroll bar's middle a finger grabs it (GUI pixels): the bar is 6 wide.
+const BAR_REACH: f32 = 8.0;
+
 /// Actions the game reads once a tick, not by their presses: a tap shorter than a tick holds
 /// them until the next one.
 const READ_EACH_TICK: [&str; 2] = ["key.jump", "key.sprint"];
@@ -62,6 +71,13 @@ enum Role {
     Button(Control),
     /// A finger on one of the inventory's buttons; it acts when lifted over it.
     MenuButton(MenuButton),
+    /// Out of play: one finger dragging a list, from where it landed; `rest` is what a whole
+    /// line of chat has yet to scroll (GUI pixels).
+    List {
+        start: [f32; 2],
+        last: f32,
+        rest: f32,
+    },
     /// Swallowed (a hotbar tap, a second pointer finger).
     Ignored,
 }
@@ -87,6 +103,8 @@ struct State {
     /// box (`touch_cursor`).
     tapped: bool,
     tapped_text: bool,
+    /// How far the frame is drawn up, clear of the keyboard (pixels).
+    lift: f32,
 }
 
 /// The buttons over the inventory, right to left from the top right corner.
@@ -371,6 +389,57 @@ impl Game<'_> {
         );
     }
 
+    /// The frame is drawn `lift` pixels up, clear of the keyboard: a finger's place on it is that
+    /// much lower than on the screen.
+    #[cfg(target_os = "android")]
+    pub(super) fn touch_lift(&self, lift: f32) {
+        with(|s| s.lift = lift);
+    }
+
+    /// Whether a finger that landed at `start` (surface pixels) drags a list: anywhere level with
+    /// one, but on its scroll bar, which the finger holds as the mouse does.
+    fn touch_drags_list(&self, start: [f32; 2], size: [f32; 2]) -> bool {
+        let gui = HudBatch::new(
+            [size[0] as u32, size[1] as u32],
+            self.settings.gui_scale_inputs(),
+        );
+        let (x, y) = (start[0] / gui.scale, start[1] / gui.scale);
+        if self.title.is_none() && !self.prompt_open() {
+            match self.screen {
+                Screen::Chat => return true,
+                Screen::Creative => {
+                    let (ox, oy) = Self::creative_origin(&gui);
+                    let creative = &self.creative_screen;
+                    return self.carried.is_none()
+                        && creative.can_scroll(&self.pack.names)
+                        && !creative.inside_scrollbar(x - ox, y - oy);
+                }
+                _ => {}
+            }
+        }
+        let areas = horizon_client::widgets::last_scroll_areas();
+        let level = || {
+            areas
+                .iter()
+                .filter(|a| (a.rect[1]..a.rect[1] + a.rect[3]).contains(&y))
+        };
+        level().next().is_some()
+            && !level().any(|a| (x - (a.rect[0] + a.rect[2] - 3.0)).abs() <= BAR_REACH)
+    }
+
+    /// The list under a dragging finger follows it by `dy` GUI pixels; returns what is left over.
+    fn touch_drag_list(&mut self, event_loop: &dyn EventLoopCtl, start: [f32; 2], dy: f32) -> f32 {
+        if self.title.is_none() && self.screen == Screen::Chat && !self.prompt_open() {
+            let lines = (dy / CHAT_LINE).trunc();
+            self.ui.chat.scroll_by(lines as i32, true);
+            return dy - lines * CHAT_LINE;
+        }
+        // The pointer stays where the finger landed, so the same list hears it throughout.
+        self.touch_pointer(event_loop, start, None);
+        self.touch_list_wheel(event_loop, dy / WHEEL_STEP);
+        0.0
+    }
+
     /// The scrolling fingers' midpoint.
     fn touch_scroll_mid() -> Option<[f32; 2]> {
         with(|s| {
@@ -423,7 +492,8 @@ impl Game<'_> {
         let Some(size) = self.touch_surface() else {
             return;
         };
-        let at = [touch.location.x as f32, touch.location.y as f32];
+        let lift = with(|s| s.lift);
+        let at = [touch.location.x as f32, touch.location.y as f32 + lift];
         self.last_input = Instant::now();
         match touch.phase {
             TouchPhase::Started => {
@@ -475,7 +545,7 @@ impl Game<'_> {
                 Role::Scroll
             } else if roles
                 .iter()
-                .any(|r| matches!(r, Role::Pointer { .. } | Role::Scroll))
+                .any(|r| matches!(r, Role::Pointer { .. } | Role::Scroll | Role::List { .. }))
             {
                 Role::Ignored
             } else {
@@ -556,7 +626,21 @@ impl Game<'_> {
                 start,
                 pressed: false,
             } => {
-                if (at[0] - start[0]).hypot(at[1] - start[1]) / size[1] > STILL {
+                let moved = [at[0] - start[0], at[1] - start[1]];
+                if moved[0].hypot(moved[1]) / size[1] <= STILL {
+                    return;
+                }
+                if moved[1].abs() > moved[0].abs() && self.touch_drags_list(start, size) {
+                    with(|s| {
+                        if let Some(f) = s.fingers.iter_mut().find(|f| f.0 == id) {
+                            f.1 = Role::List {
+                                start,
+                                last: at[1],
+                                rest: 0.0,
+                            };
+                        }
+                    });
+                } else {
                     // A drag: the button goes down where the finger landed.
                     self.touch_pointer(event_loop, start, Some(true));
                     self.touch_pointer(event_loop, at, None);
@@ -571,6 +655,23 @@ impl Game<'_> {
                 }
             }
             Role::Pointer { pressed: true, .. } => self.touch_pointer(event_loop, at, None),
+            Role::List { start, last, rest } => {
+                let gui = HudBatch::new(
+                    [size[0] as u32, size[1] as u32],
+                    self.settings.gui_scale_inputs(),
+                );
+                let dy = rest + (at[1] - last) / gui.scale;
+                let rest = self.touch_drag_list(event_loop, start, dy);
+                with(|s| {
+                    if let Some(f) = s.fingers.iter_mut().find(|f| f.0 == id) {
+                        f.1 = Role::List {
+                            start,
+                            last: at[1],
+                            rest,
+                        };
+                    }
+                });
+            }
             Role::Scroll => {
                 let (Some(mid), Some(from)) = (Self::touch_scroll_mid(), with(|s| s.scroll_from))
                 else {
@@ -661,7 +762,7 @@ impl Game<'_> {
                     self.touch_act(action, false);
                 }
             }
-            Role::Joystick { .. } | Role::Ignored => {}
+            Role::Joystick { .. } | Role::List { .. } | Role::Ignored => {}
         }
     }
 

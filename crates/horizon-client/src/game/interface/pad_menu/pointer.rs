@@ -204,6 +204,14 @@ impl Game<'_> {
         self.pad.menu.stick_scroll = false;
     }
 
+    /// A finger dragging a list by `y` wheel steps: only scrolls, as the right stick's wheel does.
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    pub(in crate::game) fn touch_list_wheel(&mut self, event_loop: &dyn EventLoopCtl, y: f32) {
+        self.pad.menu.stick_scroll = true;
+        self.pad_wheel(event_loop, 0.0, y);
+        self.pad.menu.stick_scroll = false;
+    }
+
     pub(super) fn pad_step_wheel(&mut self, event_loop: &dyn EventLoopCtl, button: Button) {
         let y = if button == Button::DPadUp { 1.0 } else { -1.0 };
         self.pad.menu.step_scroll = true;

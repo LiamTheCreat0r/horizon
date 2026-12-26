@@ -2604,6 +2604,27 @@ impl Blend {
         }
     }
 
+    /// Its scissor `up` GUI pixels higher, at `scale` pixels each.
+    fn lift(&mut self, up: f32, scale: f32) {
+        match self {
+            Self::GuiFill(_, Some([_, y0, _, y1])) | Self::PackBlitClipped(_, [_, y0, _, y1]) => {
+                for y in [y0, y1] {
+                    *y = (f32::from_bits(*y) - up).to_bits();
+                }
+            }
+            Self::Depth(clip)
+            | Self::DepthGlint(clip)
+            | Self::DepthDynamicTexture(clip, _, _)
+            | Self::DepthScene { clip, .. } => {
+                let [_, y, _, h] = clip;
+                let up = (up * scale) as u32;
+                *h = h.saturating_sub(up.saturating_sub(*y));
+                *y = y.saturating_sub(up);
+            }
+            _ => {}
+        }
+    }
+
     fn shares_depth_pass(self, next: Self) -> bool {
         match (self, next) {
             (
@@ -2844,6 +2865,13 @@ impl HudBatch {
         });
         self.blur_at = moved(self.blur_at);
         self.vertices.drain(vertices);
+    }
+    /// Moves everything drawn so far up by `up` GUI pixels.
+    pub fn lift(&mut self, up: f32) {
+        self.translate_since(0, 0.0, -up);
+        for (_, blend) in &mut self.blends {
+            blend.lift(up, self.scale);
+        }
     }
     /// Draw the vertices added since `start` with the inverting blend.
     pub fn invert_since(&mut self, start: usize) {
@@ -8713,6 +8741,37 @@ texture=wide",
         let scissor = Some([0, 0, 10, 10]);
         assert_eq!(hud_pass_runs(&runs), (scissor, 1));
         assert_eq!(hud_pass_runs(&runs[1..]), (scissor, 1));
+    }
+
+    #[test]
+    fn a_lifted_batch_takes_its_scissors_along() {
+        let clip = [0.0, 40.0, 10.0, 90.0f32].map(f32::to_bits);
+        let mut batch = HudBatch::scratch([200, 200]);
+        batch.scale = 2.0;
+        batch.vertices = vec![bytemuck::Zeroable::zeroed(); 18];
+        batch.vertices[0].pos = [3.0, 50.0];
+        batch.blends = vec![
+            (0..6, Blend::GuiFill(GuiFill::Alpha, Some(clip))),
+            (6..12, Blend::Depth([2, 60, 6, 20])),
+            // Partly above the window once lifted.
+            (12..18, Blend::Depth([2, 10, 6, 20])),
+        ];
+        batch.lift(10.0);
+        assert_eq!(batch.vertices[0].pos, [3.0, 40.0]);
+        assert_eq!(
+            batch.blends,
+            vec![
+                (
+                    0..6,
+                    Blend::GuiFill(
+                        GuiFill::Alpha,
+                        Some([0.0, 30.0, 10.0, 80.0f32].map(f32::to_bits))
+                    )
+                ),
+                (6..12, Blend::Depth([2, 40, 6, 20])),
+                (12..18, Blend::Depth([2, 0, 6, 10])),
+            ]
+        );
     }
 
     #[test]

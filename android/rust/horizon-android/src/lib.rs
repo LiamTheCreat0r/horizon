@@ -7,6 +7,7 @@
 //! (`Android/data/<package>/files`) and `--resources` is `resources` in it.
 #![cfg(target_os = "android")]
 
+mod activity;
 mod arguments;
 
 use winit::platform::android::activity::AndroidApp;
@@ -60,7 +61,8 @@ fn start(app: AndroidApp) -> Result<(), Box<dyn std::error::Error>> {
     }
     let arguments = arguments::from_intent(&app)?.unwrap_or_else(|| arguments::defaults(&files));
     horizon_client::entry::set_args(arguments);
-    horizon_client::entry::set_android_app(app);
+    horizon_client::entry::set_android_app(app.clone());
+    activity::watch(app)?;
     // As horizon-game's `main`, without its compile child, which Android can't start.
     horizon_game::give_menu_look();
     horizon_mod_host::register_platform();

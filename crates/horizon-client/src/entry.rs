@@ -31,6 +31,23 @@ pub fn set_android_app(app: winit::platform::android::activity::AndroidApp) {
     let _ = ANDROID_APP.set(app);
 }
 
+/// How many pixels of the window's bottom the on-screen keyboard covers.
+#[cfg(target_os = "android")]
+static KEYBOARD_HEIGHT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Tells the game how many pixels of the window's bottom the on-screen keyboard covers: the
+/// native activity's window keeps its size when it comes up, and winit has no event for it.
+#[cfg(target_os = "android")]
+pub fn set_keyboard_height(pixels: u32) {
+    KEYBOARD_HEIGHT.store(pixels, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// What [`set_keyboard_height`] last said.
+#[cfg(target_os = "android")]
+pub fn keyboard_height() -> u32 {
+    KEYBOARD_HEIGHT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The window system's event loop; on Android, the activity's.
 pub(crate) fn event_loop() -> Result<winit::event_loop::EventLoop<()>, winit::error::EventLoopError>
 {

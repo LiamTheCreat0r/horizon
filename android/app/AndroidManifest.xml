@@ -7,7 +7,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.vulkan.level" android:version="0" android:required="false" />
+    <!-- enableOnBackInvokedCallback: without it Back reaches the game as a key. The platform's own
+         callback would finish the activity instead. -->
     <application
+        android:enableOnBackInvokedCallback="false"
         android:label="Horizon"
         android:hasCode="false"
         android:appCategory="game"
