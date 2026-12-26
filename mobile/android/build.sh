@@ -1,9 +1,10 @@
 #!/bin/sh
 # Builds the launcher's APK, signed with a debug key: mobile/target/android/horizon-mobile.apk.
 # No Gradle project. Needs the Android SDK (ANDROID_HOME, with build-tools and a platform), the NDK
-# (ANDROID_NDK_HOME), a JDK for the signature, and `rustup target add aarch64-linux-android`.
+# (ANDROID_NDK_HOME), a JDK, and `rustup target add aarch64-linux-android`.
 #   mobile/android/build.sh                          # phones and tablets
 #   mobile/android/build.sh x86_64-linux-android     # an emulator on an Intel or AMD computer
+# With GAME=path/to/libhorizon_android.so (built for the same target) the app has the game in it.
 set -eu
 cd "$(dirname "$0")/.."
 target=${1:-aarch64-linux-android}
@@ -28,10 +29,19 @@ rm -rf "$out/apk"
 mkdir -p "$out/apk/lib/$abi" "$out/apk/res/drawable"
 cp "target/$target/release/libhorizon_mobile.so" "$out/apk/lib/$abi/"
 cp ../crates/horizon-theme/icons/horizon-64.png "$out/apk/res/drawable/icon.png"
+cp android/AndroidManifest.xml "$out/AndroidManifest.xml"
+if [ -n "${GAME:-}" ]; then
+    cp "$GAME" "$out/apk/lib/$abi/libhorizon_android.so"
+    awk '/<\/application>/ { while ((getline line < "android/game-activity.xml") > 0) print line }
+        { print }' android/AndroidManifest.xml > "$out/AndroidManifest.xml"
+fi
+javac --release 11 -cp "$platform/android.jar" -d "$out/classes" android/GameActivity.java
+"$tools/d8" --release --min-api "$api" --lib "$platform/android.jar" --output "$out/apk" \
+    "$out/classes/dev/horizon/GameActivity.class"
 "$tools/aapt2" compile --dir "$out/apk/res" -o "$out/res.zip"
-"$tools/aapt2" link -I "$platform/android.jar" --manifest android/AndroidManifest.xml \
+"$tools/aapt2" link -I "$platform/android.jar" --manifest "$out/AndroidManifest.xml" \
     -o "$out/unsigned.apk" "$out/res.zip"
-(cd "$out/apk" && zip -q -r ../unsigned.apk lib)
+(cd "$out/apk" && zip -q -r ../unsigned.apk lib classes.dex)
 "$tools/zipalign" -f -P 16 4 "$out/unsigned.apk" "$out/horizon-mobile.apk"
 key=$out/debug.keystore
 [ -f "$key" ] || keytool -genkeypair -keystore "$key" -storepass android -alias debug \

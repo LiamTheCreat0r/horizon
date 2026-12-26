@@ -43,9 +43,9 @@ The launcher passes the desktop game's command line (`--resources`, `--home`, `-
 game reads once and deletes.
 
 - **Android:** an explicit intent to the activity `dev.horizon.GameActivity` of the same app, with
-  the arguments in the string-array extra `dev.horizon.ARGS`. The activity should declare
-  `android:process=":game"`. It is in the same app because Android keeps other apps out of the
-  launcher's files.
+  the arguments in the string-array extra `dev.horizon.ARGS`. `GAME=…/libhorizon_android.so
+  android/build.sh` puts the game in the app, in a process of its own. It is in the same app because
+  Android keeps other apps out of the launcher's files.
 - **iOS:** `horizon_ios_run` of `Frameworks/libhorizon_ios.dylib`, in the launcher's process: iOS
   has no second one. The launcher frees its screen first.
 

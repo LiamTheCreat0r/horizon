@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launcher's app. The game joins it as a second activity, dev.horizon.GameActivity, with
-     android:process=":game" (mobile/README.md). -->
+<!-- The launcher's app. build.sh adds the game's activity (game-activity.xml) when it is given the
+     game; without that activity, Play says the app has no game in it. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="dev.horizon.mobile"
     android:versionCode="1"
@@ -13,7 +13,7 @@
     <!-- No backups: the account's tokens are in the app's private files. -->
     <application
         android:allowBackup="false"
-        android:hasCode="false"
+        android:hasCode="true"
         android:icon="@drawable/icon"
         android:label="Horizon"
         android:theme="@android:style/Theme.DeviceDefault.DayNight">

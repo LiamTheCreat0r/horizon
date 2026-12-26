@@ -1,0 +1,11 @@
+        <!-- The game (GAME= in build.sh), in its own process: it ends the process when it ends. -->
+        <activity
+            android:name="dev.horizon.GameActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|touchscreen|uiMode|colorMode|fontScale|locale|layoutDirection|mcc|mnc"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:process=":game"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+            <meta-data android:name="android.app.lib_name" android:value="horizon_android" />
+        </activity>
