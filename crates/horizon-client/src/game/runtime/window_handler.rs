@@ -649,10 +649,12 @@ impl ApplicationHandler for Game<'_> {
             return;
         }
         debug_keys::warm_debug_cpu();
-        self.hidden_cursor = Some(event_loop.create_custom_cursor(
-            winit::window::CustomCursor::from_rgba(vec![0, 0, 0, 0], 1, 1, 0, 0)
-                .expect("the transparent cursor is a valid one-pixel image"),
-        ));
+        self.hidden_cursor = Some(
+            event_loop.create_custom_cursor(
+                winit::window::CustomCursor::from_rgba(vec![0, 0, 0, 0], 1, 1, 0, 0)
+                    .expect("the transparent cursor is a valid one-pixel image"),
+            ),
+        );
         // The Window constructor: created fullscreen when options.txt or --fullscreen says so.
         let fullscreen = self.settings.fullscreen || self.options.fullscreen;
         let size = self.options.window_size.map(f64::from);
@@ -726,6 +728,36 @@ impl ApplicationHandler for Game<'_> {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        // ios, android: fingers drive the touch controls (game/interface/touch_input.rs).
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if let WindowEvent::Touch(touch) = event {
+            // A scripted run takes no input from a person, and lets go of any finger already down
+            // (`touch_frame`).
+            if self.scripted_run() {
+                return;
+            }
+            // A window an agent started is a person's from their first touch, as from a click.
+            if self.unclaimed_window && touch.phase == winit::event::TouchPhase::Started {
+                self.claim_window(event_loop);
+            }
+            self.touch_event(event_loop, touch);
+            return;
+        }
+        // Android's Back button or gesture leaves a screen, or opens the pause menu, as Escape does.
+        #[cfg(target_os = "android")]
+        if let WindowEvent::KeyboardInput { event: key, .. } = &event
+            && key.logical_key
+                == winit::keyboard::Key::Named(winit::keyboard::NamedKey::BrowserBack)
+        {
+            if key.state == winit::event::ElementState::Pressed
+                && !key.repeat
+                && !self.scripted_run()
+                && let Err(e) = self.pad_back()
+            {
+                log::warn!("Horizon: Back: {e}");
+            }
+            return;
+        }
         let key = if self.window.as_ref().is_some_and(|w| w.id() == id)
             && !self.scripted_run()
             && !self.unclaimed_window
