@@ -3,6 +3,7 @@
 
 use jni::objects::JObject;
 use jni::{JavaVM, jni_sig, jni_str};
+use std::sync::Once;
 use std::time::{Duration, Instant};
 use winit::platform::android::activity::AndroidApp;
 
@@ -36,11 +37,15 @@ pub fn watch(app: AndroidApp) -> std::io::Result<()> {
 /// Android's main thread waits in `onDestroy` until [`crate::android_main`] returns, and winit
 /// doesn't end the event loop for it. Asks the game to quit as `SIGTERM` does, with its closing
 /// save, and keeps the event loop, asleep without a window, turning until it has.
-fn close(app: &AndroidApp) -> ! {
+pub fn close(app: &AndroidApp) -> ! {
+    static ASKED: Once = Once::new();
     let since = Instant::now();
     // SAFETY: raise has no preconditions. The game counts the signal (`catch_stop_signals`);
     // before it does, the signal ends the process, which has nothing to save yet.
-    unsafe { libc::raise(libc::SIGTERM) };
+    // Once: a second one ends the process without the save.
+    ASKED.call_once(|| unsafe {
+        libc::raise(libc::SIGTERM);
+    });
     while since.elapsed() < CLOSING {
         app.create_waker().wake();
         std::thread::sleep(Duration::from_millis(10));

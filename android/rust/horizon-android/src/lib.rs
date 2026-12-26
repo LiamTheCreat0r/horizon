@@ -10,6 +10,7 @@
 mod activity;
 mod arguments;
 
+use std::sync::OnceLock;
 use winit::platform::android::activity::AndroidApp;
 
 /// The intent's string array extra with the game's arguments, without a program name.
@@ -30,14 +31,41 @@ extern "C" fn reserve_game_stack() {
 #[unsafe(link_section = ".init_array")]
 static RESERVE_GAME_STACK: extern "C" fn() = reserve_game_stack;
 
+/// Ends the process as its thread's thread-locals go, before those that were there earlier.
+///
+/// `exit` destroys the calling thread's, and android-activity calls [`android_main`] from inside a
+/// JNI attachment: undoing that one, with its frames still on the stack, panics and aborts. This
+/// covers the game's own calls of `exit` too.
+struct EndProcess;
+impl Drop for EndProcess {
+    fn drop(&mut self) {
+        horizon_client::logging::flush();
+        // SAFETY: no preconditions. Android reads no exit code of an app.
+        unsafe { libc::_exit(0) }
+    }
+}
+thread_local! {
+    static END_PROCESS: EndProcess = const { EndProcess };
+}
+
+/// The activity the process's one game runs in.
+static RUNNING: OnceLock<AndroidApp> = OnceLock::new();
+
 /// NativeActivity's entry point. Ending it ends the process: the game's state is set up once per
 /// process, so a second activity needs a new one.
 #[unsafe(no_mangle)]
 fn android_main(app: AndroidApp) {
+    END_PROCESS.with(|_| {});
+    if RUNNING.set(app.clone()).is_err()
+        && let Some(first) = RUNNING.get()
+    {
+        // Android's main thread waits for this activity too, so the first one hears no more from
+        // it: end its game here. Android then starts the shown activity in a new process.
+        activity::close(first);
+    }
     if let Err(error) = start(app) {
         // android-activity sends stderr to logcat.
         eprintln!("Horizon: {error}");
-        std::process::exit(1);
     }
     std::process::exit(0)
 }
