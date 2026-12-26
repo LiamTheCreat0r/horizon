@@ -20,6 +20,7 @@ pub use aim::{
     projectile_crosshair, screen_direction,
 };
 pub use custom::CustomButton;
+pub use draw::label;
 pub use layout::{Control, Mode, Placement, Settings};
 
 use crate::gamepad::{Button, PadState};
