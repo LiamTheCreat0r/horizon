@@ -34,8 +34,11 @@ export "AR_$lower=$ndk/llvm-ar" "CARGO_TARGET_${upper}_LINKER=$ndk/$target$api-c
 # thread-locals, so the game and the standard library are built with those. Both need unstable flags.
 export RUSTC_BOOTSTRAP=1
 export "CARGO_TARGET_${upper}_RUSTFLAGS=-Zthreads=8 -Zhas-thread-local=yes -Ztls-model=global-dynamic"
-cargo build --locked --profile fast -p horizon-android --target "$target" --target-dir "$root/target" \
-    -Zbuild-std=std,panic_unwind
+# Cargo's own build of the standard library lacks the C runtime's atomics helpers (`__aarch64_cas8_acq_rel`),
+# which the C code calls: they come from the NDK. `-z defs` fails the build, not the start, on a missing symbol.
+runtime=$("$ndk/$target$api-clang" -print-libgcc-file-name)
+cargo rustc --locked --profile fast -p horizon-android --target "$target" --target-dir "$root/target" \
+    -Zbuild-std=std,panic_unwind -- -Clink-arg="$runtime" -Clink-arg=-Wl,-z,defs
 
 out=$root/target/android
 rm -rf "$out/stage" "$out/Horizon.apk" "$out/unsigned.apk"
