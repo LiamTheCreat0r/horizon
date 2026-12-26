@@ -75,10 +75,9 @@ struct State {
     sneaking: bool,
     /// Bound actions the touch controls hold (`input_holds`).
     held: Holds,
-    /// The tick each of [`READ_EACH_TICK`] was last pressed in, and whether its release waits for
-    /// the next one.
+    /// The tick each of [`READ_EACH_TICK`] was last pressed in: a release in the same one waits
+    /// for the next (`Holds::release_later`).
     pressed_at: [Option<u64>; READ_EACH_TICK.len()],
-    late_release: [bool; READ_EACH_TICK.len()],
     /// The scrolling fingers' midpoint last time (pixels).
     scroll_from: Option<[f32; 2]>,
     /// The keyboard button brought the keyboard up, with no text box asking for it: it goes when
@@ -243,12 +242,10 @@ impl Game<'_> {
         if let Some(i) = READ_EACH_TICK.iter().position(|a| *a == action) {
             let tick = self.ticks;
             if down {
-                if with(|s| std::mem::take(&mut s.late_release[i])) {
-                    self.touch_hold(action, false);
-                }
+                self.touch_settle(action);
                 with(|s| s.pressed_at[i] = Some(tick));
             } else if self.touch_playing() && with(|s| s.pressed_at[i] == Some(tick)) {
-                with(|s| s.late_release[i] = true);
+                with(|s| s.held.release_later(action));
                 return;
             }
         }
@@ -259,9 +256,28 @@ impl Game<'_> {
     fn touch_late_releases(&mut self) {
         for (i, action) in READ_EACH_TICK.into_iter().enumerate() {
             let over = !self.touch_playing() || with(|s| s.pressed_at[i] != Some(self.ticks));
-            if over && with(|s| std::mem::take(&mut s.late_release[i])) {
-                self.touch_hold(action, false);
+            if over {
+                self.touch_settle(action);
             }
+        }
+    }
+
+    fn touch_settle(&mut self, action: &'static str) {
+        if with(|s| s.held.settle(action)) {
+            self.touch_apply(action, false);
+        }
+    }
+
+    /// Lets go of everything the fingers do, as a scripted run starts.
+    fn touch_let_go(&mut self) {
+        let held = with(|s| {
+            s.fingers.clear();
+            s.scroll_from = None;
+            s.sneaking = false;
+            s.held.clear()
+        });
+        for action in held {
+            self.touch_apply(action, false);
         }
     }
 
@@ -273,8 +289,14 @@ impl Game<'_> {
                 s.held.release(action)
             }
         });
-        // Nor does a finger let go of what a controller's button still holds.
-        if !changes || (!down && self.pad.holds_action(action)) {
+        if changes {
+            self.touch_apply(action, down);
+        }
+    }
+
+    fn touch_apply(&mut self, action: &'static str, down: bool) {
+        // A finger doesn't let go of what a controller's button still holds.
+        if !down && self.pad.holds_action(action) {
             return;
         }
         let result = if action == "pause" {
@@ -665,6 +687,11 @@ impl Game<'_> {
 
     /// Each frame: a finger held still on the world starts attacking.
     pub(super) fn touch_frame(&mut self) {
+        // A scripted run takes no input from a person.
+        if self.scripted_run() {
+            self.touch_let_go();
+            return;
+        }
         self.touch_late_releases();
         if !self.touch_playing() {
             return;
