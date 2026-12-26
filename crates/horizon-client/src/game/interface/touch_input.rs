@@ -36,6 +36,10 @@ const HOLD: Duration = Duration::from_millis(350);
 /// How far a finger may drift (fraction of the height) and still count as still.
 const STILL: f32 = 0.025;
 
+/// Actions the game reads once a tick, not by their presses: a tap shorter than a tick holds
+/// them until the next one.
+const READ_EACH_TICK: [&str; 2] = ["key.jump", "key.sprint"];
+
 /// One finger and what it does.
 #[derive(Clone, Copy)]
 enum Role {
@@ -68,8 +72,12 @@ struct State {
     fingers: Vec<(u64, Role, [f32; 2])>,
     settings: Option<layout::Settings>,
     sneaking: bool,
-    /// Bound actions the touch controls hold (`input_holds`).
+    /// Bound actions the touch controls hold (`input_holds`), once for each finger holding one.
     held: Vec<&'static str>,
+    /// The tick each of [`READ_EACH_TICK`] was last pressed in, and whether its release waits for
+    /// the next one.
+    pressed_at: [Option<u64>; READ_EACH_TICK.len()],
+    late_release: [bool; READ_EACH_TICK.len()],
     /// The scrolling fingers' midpoint last time (pixels).
     scroll_from: Option<[f32; 2]>,
     /// The keyboard button brought the keyboard up, with no text box asking for it: it goes when
@@ -175,7 +183,16 @@ impl Game<'_> {
     }
 
     fn touch_playing(&self) -> bool {
-        self.title.is_none() && self.screen == Screen::Playing && self.player.is_some()
+        self.title.is_none()
+            && self.screen == Screen::Playing
+            && !self.screen_over_playing()
+            && self.player.is_some()
+    }
+
+    /// A press flips sneaking and its release does nothing, by the controller's option or
+    /// vanilla's. Otherwise sneaking is held, and the Sneak button holds it from tap to tap.
+    fn touch_sneak_toggles(&self) -> bool {
+        self.settings.controller.toggle_sneak || self.settings.toggle_crouch
     }
 
     /// The inventory is open (survival's, a container's or creative's), with nothing over it:
@@ -222,12 +239,48 @@ impl Game<'_> {
     }
 
     fn touch_act(&mut self, action: &'static str, down: bool) {
-        with(|s| {
-            s.held.retain(|a| *a != action);
+        if let Some(i) = READ_EACH_TICK.iter().position(|a| *a == action) {
+            let tick = self.ticks;
+            if down {
+                if with(|s| std::mem::take(&mut s.late_release[i])) {
+                    self.touch_hold(action, false);
+                }
+                with(|s| s.pressed_at[i] = Some(tick));
+            } else if self.touch_playing() && with(|s| s.pressed_at[i] == Some(tick)) {
+                with(|s| s.late_release[i] = true);
+                return;
+            }
+        }
+        self.touch_hold(action, down);
+    }
+
+    /// The releases that waited for a tick, once it has run or play has stopped.
+    fn touch_late_releases(&mut self) {
+        for (i, action) in READ_EACH_TICK.into_iter().enumerate() {
+            let over = !self.touch_playing() || with(|s| s.pressed_at[i] != Some(self.ticks));
+            if over && with(|s| std::mem::take(&mut s.late_release[i])) {
+                self.touch_hold(action, false);
+            }
+        }
+    }
+
+    fn touch_hold(&mut self, action: &'static str, down: bool) {
+        // Two fingers can hold one action (Hit and a still hold): the first presses it, and the
+        // last to lift lets go.
+        let held_by_another = with(|s| {
+            if !down && let Some(i) = s.held.iter().position(|a| *a == action) {
+                s.held.remove(i);
+            }
+            let held = s.held.contains(&action);
             if down {
                 s.held.push(action);
             }
+            held
         });
+        // Nor does a finger let go of what a controller's button still holds.
+        if held_by_another || (!down && self.pad.holds_action(action)) {
+            return;
+        }
         let result = if action == "pause" {
             if down { self.pad_back() } else { Ok(()) }
         } else {
@@ -407,7 +460,10 @@ impl Game<'_> {
             let gui_point = [at[0] / gui.scale, at[1] / gui.scale];
             if let Some(control) = self.touch_button_at(at, size) {
                 let (action, _) = binding(control).unwrap_or(("", ""));
-                if control == Control::Sneak {
+                if control == Control::Sneak && self.touch_sneak_toggles() {
+                    self.touch_act(action, true);
+                    self.touch_act(action, false);
+                } else if control == Control::Sneak {
                     let on = with(|s| {
                         s.sneaking = !s.sneaking;
                         s.sneaking
@@ -599,6 +655,10 @@ impl Game<'_> {
 
     /// Each frame: a finger held still on the world starts attacking.
     pub(super) fn touch_frame(&mut self) {
+        self.touch_late_releases();
+        if !self.touch_playing() {
+            return;
+        }
         let start_attack = with(|s| {
             let mut start = false;
             for f in &mut s.fingers {
@@ -618,7 +678,7 @@ impl Game<'_> {
             }
             start
         });
-        if start_attack && self.touch_playing() {
+        if start_attack {
             self.touch_act("key.attack", true);
         }
     }
@@ -649,10 +709,14 @@ impl Game<'_> {
         let (w, h) = (batch.width, batch.height);
         let aspect = size[0] / size[1];
         let to_gui = |p: [f32; 2]| [p[0] / size[0] * w, p[1] / size[1] * h];
+        let toggled = self
+            .touch_sneak_toggles()
+            .then(|| self.keys.held(horizon_client::actions::Action::Sneak));
         with(|s| {
             let Some(settings) = s.settings.as_ref() else {
                 return;
             };
+            let sneaking = toggled.unwrap_or(s.sneaking);
             let held: Vec<Control> = s
                 .fingers
                 .iter()
@@ -672,7 +736,7 @@ impl Game<'_> {
                 let [x, y, bw, bh] = p.rect(aspect);
                 let centre = [(x + bw / 2.0) * w, (y + bh / 2.0) * h];
                 let radius = bh * h / 2.0;
-                let lit = held.contains(&control) || (control == Control::Sneak && s.sneaking);
+                let lit = held.contains(&control) || (control == Control::Sneak && sneaking);
                 let alpha = (p.opacity * if lit { 255.0 } else { 150.0 }) as u32;
                 let fill = (alpha << 24) | if lit { 0x00_60_60_60 } else { 0x00_20_20_20 };
                 batch.fill_disc(atlas, centre, radius, fill);

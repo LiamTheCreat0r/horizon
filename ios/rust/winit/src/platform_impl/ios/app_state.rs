@@ -3,6 +3,7 @@
 use std::cell::{RefCell, RefMut};
 use std::collections::HashSet;
 use std::os::raw::c_void;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 use std::{fmt, mem, ptr};
@@ -720,6 +721,23 @@ pub fn handle_main_events_cleared(mtm: MainThreadMarker) {
 
     handle_nonuser_events(mtm, redraw_events);
     handle_nonuser_event(mtm, EventWrapper::StaticEvent(Event::AboutToWait));
+
+    if exit_requested() {
+        let mut handler = AppState::get_mut(mtm).terminated_transition();
+        handler.handle_event(Event::LoopExiting);
+        std::process::exit(0);
+    }
+}
+
+/// Horizon iOS: `ActiveEventLoop::exit` was called.
+static EXIT_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn request_exit() {
+    EXIT_REQUESTED.store(true, Ordering::Relaxed);
+}
+
+pub(crate) fn exit_requested() -> bool {
+    EXIT_REQUESTED.load(Ordering::Relaxed)
 }
 
 pub fn handle_events_cleared(mtm: MainThreadMarker) {

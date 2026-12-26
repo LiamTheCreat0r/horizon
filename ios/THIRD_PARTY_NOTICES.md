@@ -16,6 +16,7 @@ the current game. It is a fork of Horizon under the same licence (`../LICENSE`).
 contributors, with an embedded iOS mode added for the iOS app (`ios/App`): when the host app
 already runs `UIApplicationMain`, `EventLoop::run` replays the launch and keeps the main run loop
 turning instead of starting one, and windows attach to the app's first `UIWindowScene`
-(`src/platform_impl/ios/event_loop.rs`, `window.rs`). Its bundled
+(`src/platform_impl/ios/event_loop.rs`, `window.rs`). `ActiveEventLoop::exit`, which winit ignores
+on iOS, ends the loop and the process (`app_state.rs`). Its bundled
 changelogs are left out. It is licensed under Apache-2.0
 (`LICENSE` in that folder).
