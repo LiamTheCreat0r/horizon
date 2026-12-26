@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the game into the smallest Android app that starts it (AndroidManifest.xml):
 # target/android/Horizon.apk, signed with a debug key made on first use. No Gradle or Java code.
-# Needs ANDROID_HOME (a platform and build-tools), ANDROID_NDK_HOME, a JDK, and the Rust target.
+# Needs ANDROID_HOME (a platform and build-tools), ANDROID_NDK_HOME, a JDK, and Rust's rust-src component.
 #   android/app/build.sh [aarch64|x86_64]
 # Install it, copy a prepared resources folder over and start it with
 #   adb install -r target/android/Horizon.apk
@@ -29,7 +29,13 @@ lower=$(echo "$target" | tr - _)
 upper=$(echo "$lower" | tr '[:lower:]' '[:upper:]')
 export "CC_$lower=$ndk/$target$api-clang" "CXX_$lower=$ndk/$target$api-clang++"
 export "AR_$lower=$ndk/llvm-ar" "CARGO_TARGET_${upper}_LINKER=$ndk/$target$api-clang"
-cargo build --locked --profile fast -p horizon-android --target "$target" --target-dir "$root/target"
+# Rust's own Android build takes one of the 128 pthread keys a process has for each `thread_local!`, and
+# the game has more: a world stopped it with "out of TLS keys". Android 10's linker has native
+# thread-locals, so the game and the standard library are built with those. Both need unstable flags.
+export RUSTC_BOOTSTRAP=1
+export "CARGO_TARGET_${upper}_RUSTFLAGS=-Zthreads=8 -Zhas-thread-local=yes -Ztls-model=global-dynamic"
+cargo build --locked --profile fast -p horizon-android --target "$target" --target-dir "$root/target" \
+    -Zbuild-std=std,panic_unwind
 
 out=$root/target/android
 rm -rf "$out/stage" "$out/Horizon.apk" "$out/unsigned.apk"
