@@ -22,7 +22,7 @@ impl Holds {
     }
 
     pub fn contains(&self, action: &str) -> bool {
-        self.0.iter().any(|a| *a == action)
+        self.0.contains(&action)
     }
 }
 
