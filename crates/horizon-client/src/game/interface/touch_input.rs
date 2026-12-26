@@ -21,7 +21,7 @@
 #![cfg(target_os = "ios")]
 
 use super::*;
-use horizon_client_render::touch::{aim, holds::Holds, layout};
+use horizon_client_render::touch::{self, aim, holds::Holds, layout};
 use layout::Control;
 use std::cell::RefCell;
 use winit::dpi::PhysicalPosition;
@@ -158,20 +158,20 @@ fn placed(settings: &layout::Settings, control: Control, size: [f32; 2]) -> layo
     p
 }
 
-/// What a layout button is bound to, and its label.
-fn binding(control: Control) -> Option<(&'static str, &'static str)> {
+/// What a layout button is bound to.
+fn binding(control: Control) -> Option<&'static str> {
     Some(match control {
-        Control::Jump => ("key.jump", "Jump"),
-        Control::Sneak => ("key.sneak", "Sneak"),
-        Control::Sprint => ("key.sprint", "Sprint"),
-        Control::Attack => ("key.attack", "Hit"),
-        Control::Use => ("key.use", "Use"),
-        Control::Inventory => ("key.inventory", "Inv"),
-        Control::Chat => ("key.chat", "Chat"),
-        Control::Pause => ("pause", "II"),
-        Control::Perspective => ("key.togglePerspective", "F5"),
-        Control::Shield => ("key.use", "Shield"),
-        Control::Offhand => ("key.swapOffhand", "Swap"),
+        Control::Jump => "key.jump",
+        Control::Sneak => "key.sneak",
+        Control::Sprint => "key.sprint",
+        Control::Attack => "key.attack",
+        Control::Use => "key.use",
+        Control::Inventory => "key.inventory",
+        Control::Chat => "key.chat",
+        Control::Pause => "pause",
+        Control::Perspective => "key.togglePerspective",
+        Control::Shield => "key.use",
+        Control::Offhand => "key.swapOffhand",
         Control::Move | Control::Settings | Control::Debug => return None,
     })
 }
@@ -491,7 +491,7 @@ impl Game<'_> {
             );
             let gui_point = [at[0] / gui.scale, at[1] / gui.scale];
             if let Some(control) = self.touch_button_at(at, size) {
-                let (action, _) = binding(control).unwrap_or(("", ""));
+                let action = binding(control).unwrap_or("");
                 if control == Control::Sneak && self.touch_sneak_toggles() {
                     self.touch_act(action, true);
                     self.touch_act(action, false);
@@ -652,7 +652,7 @@ impl Game<'_> {
             }
             Role::Button(Control::Sneak) => {}
             Role::Button(control) => {
-                if let Some((action, _)) = binding(control) {
+                if let Some(action) = binding(control) {
                     self.touch_act(action, false);
                 }
             }
@@ -763,10 +763,7 @@ impl Game<'_> {
                 })
                 .collect();
             for control in Control::ALL {
-                let Some((_, label)) = binding(control) else {
-                    continue;
-                };
-                if !settings.visible(control) {
+                if binding(control).is_none() || !settings.visible(control) {
                     continue;
                 }
                 let p = placed(settings, control, size);
@@ -778,7 +775,8 @@ impl Game<'_> {
                 let fill = (alpha << 24) | if lit { 0x00_60_60_60 } else { 0x00_20_20_20 };
                 batch.fill_disc(atlas, centre, radius, fill);
                 // A label wider than its button shrinks to fit it.
-                let tw = HudBatch::text_width(atlas, label);
+                let label = touch::label(control, false, false);
+                let tw = HudBatch::text_width(atlas, &label);
                 let scale = (radius * 1.7 / tw).min(1.0);
                 batch.text_styled_scaled(
                     atlas,
