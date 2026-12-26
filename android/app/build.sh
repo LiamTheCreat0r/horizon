@@ -33,6 +33,10 @@ cargo build --locked --profile fast -p horizon-android --target "$target" --targ
 
 out=$root/target/android
 rm -rf "$out/stage" "$out/Horizon.apk" "$out/unsigned.apk"
+if "$ndk/llvm-readelf" -d "$root/target/$target/fast/libhorizon_android.so" | grep -q STATIC_TLS; then
+    echo "libhorizon_android.so has initial-exec thread-locals: Android won't load it" >&2
+    exit 1
+fi
 mkdir -p "$out/stage/lib/$abi"
 "$ndk/llvm-strip" --strip-debug -o "$out/stage/lib/$abi/libhorizon_android.so" \
     "$root/target/$target/fast/libhorizon_android.so"
