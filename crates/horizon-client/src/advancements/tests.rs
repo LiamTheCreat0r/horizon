@@ -2997,7 +2997,6 @@ fn unsupported_chance_shapes_keep_prior_false_without_a_draw() {
 #[cfg(test)]
 mod movement_model_tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn added_model_movement_units_exact_bounds_and_squared_bounds() {
