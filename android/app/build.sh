@@ -1,0 +1,49 @@
+#!/bin/sh
+# Builds the game into the smallest Android app that starts it (AndroidManifest.xml):
+# target/android/Horizon.apk, signed with a debug key made on first use. No Gradle or Java code.
+# Needs ANDROID_HOME (a platform and build-tools), ANDROID_NDK_HOME, a JDK, and the Rust target.
+#   android/app/build.sh [aarch64|x86_64]
+# Install it, copy a prepared resources folder over and start it with
+#   adb install -r target/android/Horizon.apk
+#   adb push DIR /sdcard/Android/data/dev.horizon.game/files/resources
+#   adb shell am start -n dev.horizon.game/android.app.NativeActivity
+# `--esa dev.horizon.ARGS a,b,c` on the last line replaces the game's arguments.
+set -eu
+root=$(cd "$(dirname "$0")/../.." && pwd)
+cd "$root"
+arch=${1:-aarch64}
+case $arch in
+    aarch64) abi=arm64-v8a ;;
+    x86_64) abi=x86_64 ;;
+    *) echo "unknown architecture: $arch" >&2; exit 2 ;;
+esac
+api=29 # Android 10
+target=$arch-linux-android
+sdk=${ANDROID_HOME:?the Android SDK folder}
+tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -n 1)
+platform=$(ls -d "$sdk"/platforms/android-* | sort -V | tail -n 1)
+ndk=$(ls -d "${ANDROID_NDK_HOME:?the Android NDK folder}"/toolchains/llvm/prebuilt/*/bin | head -n 1)
+
+# cargo and the cc crate read these by target name.
+lower=$(echo "$target" | tr - _)
+upper=$(echo "$lower" | tr '[:lower:]' '[:upper:]')
+export "CC_$lower=$ndk/$target$api-clang" "CXX_$lower=$ndk/$target$api-clang++"
+export "AR_$lower=$ndk/llvm-ar" "CARGO_TARGET_${upper}_LINKER=$ndk/$target$api-clang"
+cargo build --locked --profile fast -p horizon-android --target "$target" --target-dir "$root/target"
+
+out=$root/target/android
+rm -rf "$out/stage" "$out/Horizon.apk" "$out/unsigned.apk"
+mkdir -p "$out/stage/lib/$abi"
+"$ndk/llvm-strip" --strip-debug -o "$out/stage/lib/$abi/libhorizon_android.so" \
+    "$root/target/$target/fast/libhorizon_android.so"
+"$tools/aapt2" link -o "$out/unsigned.apk" --manifest android/app/AndroidManifest.xml \
+    -I "$platform/android.jar" --min-sdk-version $api --target-sdk-version 36
+# Stored, not compressed: Android maps the library from the package, on 16 KiB pages.
+(cd "$out/stage" && zip -q -0 -r "$out/unsigned.apk" lib)
+"$tools/zipalign" -P 16 -f 4 "$out/unsigned.apk" "$out/Horizon.apk"
+key=$out/debug.keystore
+[ -f "$key" ] || keytool -genkeypair -keystore "$key" -storepass android -keypass android \
+    -alias debug -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug" >/dev/null 2>&1
+"$tools/apksigner" sign --ks "$key" --ks-pass pass:android "$out/Horizon.apk"
+rm -rf "$out/stage" "$out/unsigned.apk"
+echo "$out/Horizon.apk"

@@ -4,6 +4,46 @@ use horizon_mod_package::selection::{Argument, LaunchArguments};
 pub(crate) mod dedicated_arguments;
 pub(crate) mod runtime_environment;
 
+/// The command line an app gave instead of the process's own, which on a phone is the system's.
+static ARGS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+
+/// Uses `args` (without the program name) as the game's command line. Call it before [`prepare`].
+pub fn set_args(args: Vec<String>) {
+    let _ = ARGS.set(args);
+}
+
+/// The game's command line without the program name.
+fn args() -> Vec<std::ffi::OsString> {
+    ARGS.get().map_or_else(
+        || std::env::args_os().skip(1).collect(),
+        |args| args.iter().map(Into::into).collect(),
+    )
+}
+
+/// The activity the event loop runs on.
+#[cfg(target_os = "android")]
+static ANDROID_APP: std::sync::OnceLock<winit::platform::android::activity::AndroidApp> =
+    std::sync::OnceLock::new();
+
+/// Gives the game its activity. Call it before [`prepare`], on the thread `android_main` runs on.
+#[cfg(target_os = "android")]
+pub fn set_android_app(app: winit::platform::android::activity::AndroidApp) {
+    let _ = ANDROID_APP.set(app);
+}
+
+/// The window system's event loop; on Android, the activity's.
+pub(crate) fn event_loop() -> Result<winit::event_loop::EventLoop<()>, winit::error::EventLoopError>
+{
+    #[cfg(target_os = "android")]
+    if let Some(app) = ANDROID_APP.get() {
+        use winit::platform::android::EventLoopBuilderExtAndroid;
+        return winit::event_loop::EventLoop::builder()
+            .with_android_app(app.clone())
+            .build();
+    }
+    winit::event_loop::EventLoop::new()
+}
+
 /// Validated startup state. No native hooks or workers may run before prepare returns.
 pub struct Startup {
     launch: LaunchArguments,
@@ -27,7 +67,7 @@ pub fn prepare() -> Startup {
     game::exit_if_supervisor_is_gone();
     let result: crate::Result<_> = (|| {
         let mut command = std::process::Command::new(std::env::current_exe()?);
-        command.args(std::env::args_os().skip(1));
+        command.args(args());
         let launch = LaunchArguments::for_command(&command)?;
         let options = game::Options::validate(launch.clone())?;
         Ok((launch, options))

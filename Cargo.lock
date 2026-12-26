@@ -2331,6 +2331,19 @@ name = "horizon-addresses"
 version = "0.1.0"
 
 [[package]]
+name = "horizon-android"
+version = "0.1.0"
+dependencies = [
+ "horizon-client",
+ "horizon-game",
+ "horizon-guest-stack",
+ "horizon-mod-host",
+ "jni 0.22.5",
+ "libc",
+ "winit",
+]
+
+[[package]]
 name = "horizon-anticheat"
 version = "0.1.0"
 dependencies = [
