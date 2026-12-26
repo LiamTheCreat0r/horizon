@@ -13,6 +13,7 @@
 pub mod aim;
 mod custom;
 mod draw;
+pub mod holds;
 pub mod layout;
 pub use aim::{
     attack_indicator, camera_delta, hotbar_slot, item_places_entity_on_tap, item_uses_on_tap,

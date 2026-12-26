@@ -6,9 +6,9 @@
 //! the mouse: it moves the pointer and holds the left button.
 //!
 //! In play, with the upstream touch layout (`horizon_client_render::touch::layout`, crosshair scheme):
-//! a finger on the left part of the screen is a joystick from where it lands; anywhere else it
-//! drags the view, a quick tap there uses (places, opens) and a still hold attacks (mines). The
-//! layout's buttons jump, sneak (a toggle), sprint, attack, use, open the inventory, chat, pause
+//! a finger on the joystick's side (the left, or the right for left-handed players) is a joystick
+//! from where it lands; anywhere else it drags the view, a quick tap there uses (places, opens)
+//! and a still hold attacks (mines). The layout's buttons jump, sneak (a toggle), sprint, attack, use, open the inventory, chat, pause
 //! and switch the camera; a tap on the hotbar selects that slot.
 //!
 //! Over the inventory (survival's, a container's, creative's) two buttons sit in the top right
@@ -21,13 +21,14 @@
 #![cfg(target_os = "ios")]
 
 use super::*;
-use horizon_client_render::touch::{aim, layout};
+use horizon_client_render::touch::{aim, holds::Holds, layout};
 use layout::Control;
 use std::cell::RefCell;
 use winit::dpi::PhysicalPosition;
 use winit::event::{Touch, TouchPhase};
 
-/// How far left a finger may land to start the joystick (fraction of the width).
+/// How far from the edge on the joystick's side a finger may land to start it (fraction of the
+/// width).
 const JOYSTICK_AREA: f32 = 0.4;
 /// A tap on the world: shorter than this, and moving less than [`STILL`].
 const TAP: Duration = Duration::from_millis(250);
@@ -72,8 +73,8 @@ struct State {
     fingers: Vec<(u64, Role, [f32; 2])>,
     settings: Option<layout::Settings>,
     sneaking: bool,
-    /// Bound actions the touch controls hold (`input_holds`), once for each finger holding one.
-    held: Vec<&'static str>,
+    /// Bound actions the touch controls hold (`input_holds`).
+    held: Holds,
     /// The tick each of [`READ_EACH_TICK`] was last pressed in, and whether its release waits for
     /// the next one.
     pressed_at: [Option<u64>; READ_EACH_TICK.len()],
@@ -265,20 +266,15 @@ impl Game<'_> {
     }
 
     fn touch_hold(&mut self, action: &'static str, down: bool) {
-        // Two fingers can hold one action (Hit and a still hold): the first presses it, and the
-        // last to lift lets go.
-        let held_by_another = with(|s| {
-            if !down && let Some(i) = s.held.iter().position(|a| *a == action) {
-                s.held.remove(i);
-            }
-            let held = s.held.contains(&action);
+        let changes = with(|s| {
             if down {
-                s.held.push(action);
+                s.held.press(action)
+            } else {
+                s.held.release(action)
             }
-            held
         });
         // Nor does a finger let go of what a controller's button still holds.
-        if held_by_another || (!down && self.pad.holds_action(action)) {
+        if !changes || (!down && self.pad.holds_action(action)) {
             return;
         }
         let result = if action == "pause" {
@@ -381,6 +377,20 @@ impl Game<'_> {
         })
     }
 
+    /// Whether a finger landing at `at` in play is on the joystick's side.
+    fn touch_starts_joystick(&self, at: [f32; 2], size: [f32; 2]) -> bool {
+        with(|s| {
+            s.settings.as_ref().is_some_and(|settings| {
+                layout::starts_joystick(
+                    placed(settings, Control::Move, size),
+                    size[0] / size[1],
+                    JOYSTICK_AREA,
+                    [at[0] / size[0], at[1] / size[1]],
+                )
+            })
+        })
+    }
+
     /// winit's `WindowEvent::Touch`.
     pub(super) fn touch_event(&mut self, event_loop: &dyn EventLoopCtl, touch: Touch) {
         let Some(size) = self.touch_surface() else {
@@ -478,7 +488,7 @@ impl Game<'_> {
                 self.touch_act(action, true);
                 self.touch_act(action, false);
                 Role::Ignored
-            } else if at[0] < size[0] * JOYSTICK_AREA
+            } else if self.touch_starts_joystick(at, size)
                 && !roles.iter().any(|r| matches!(r, Role::Joystick { .. }))
             {
                 Role::Joystick { origin: at }
@@ -650,7 +660,7 @@ impl Game<'_> {
 
     /// Whether the touch controls hold the bound action `mapping`.
     pub(super) fn touch_holds(&self, mapping: &str) -> bool {
-        STATE.with(|s| s.borrow().held.iter().any(|a| *a == mapping))
+        STATE.with(|s| s.borrow().held.contains(mapping))
     }
 
     /// Each frame: a finger held still on the world starts attacking.
