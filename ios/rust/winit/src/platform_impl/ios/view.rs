@@ -629,7 +629,9 @@ impl WinitView {
                             platform_specific: KeyEventExtra {},
                             repeat: false,
                             location: KeyLocation::Standard,
-                            text: None,
+                            // `KeyEvent::text`: Return types a carriage return as it goes down.
+                            text: (state == ElementState::Pressed && named == NamedKey::Enter)
+                                .then(|| "\r".into()),
                         },
                         is_synthetic: false,
                     },
