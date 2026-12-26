@@ -3358,6 +3358,26 @@ impl Mob {
     pub fn is_on_fire(&self) -> bool {
         !self.kind.flags.fire_immune && self.fire_ticks > 0
     }
+    /// `Entity.isOnFire` as the type answers it: a charged blaze is on fire too, though it is
+    /// fire-immune and no fire timer runs (`Blaze.isOnFire`).
+    pub fn is_on_fire_by_type(&self) -> bool {
+        self.is_on_fire() || self.species() == Species::Blaze && self.extra.flag
+    }
+    /// `Entity.isCrouching`: the crouching pose, and for a fox its own flag (`Fox.isCrouching`),
+    /// which leaves the pose alone.
+    pub fn is_crouching(&self) -> bool {
+        match self.species() {
+            Species::Fox => fox::flag(self, fox::CROUCHING),
+            _ => sync::pose_id(self) == sync::CROUCHING,
+        }
+    }
+    /// `Mob.isAggressive`: the mob flag, and for a panda its gene ([`panda::is_aggressive`]).
+    pub fn is_aggressive(&self) -> bool {
+        match self.species() {
+            Species::Panda => panda::is_aggressive(self),
+            _ => self.ai.aggressive,
+        }
+    }
     pub fn ignite_for_ticks(&mut self, ticks: i32) {
         self.fire_ticks = self
             .fire_ticks

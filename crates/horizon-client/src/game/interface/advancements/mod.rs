@@ -1538,7 +1538,8 @@ impl Game<'_> {
             movement,
             kind: m.kind.id.clone(),
             position: [m.position.x, m.position.y, m.position.z],
-            on_fire: m.fire_ticks > 0,
+            on_fire: m.is_on_fire_by_type(),
+            sneaking: m.is_crouching(),
             baby: m.is_baby(),
             on_ground: m.on_ground,
             supporting_block: m.supporting,
@@ -4333,6 +4334,44 @@ mod tests {
                 Some(([0.25, 0.0, 0.0], 1.5)),
                 "the uncontrolled mount's own velocity"
             );
+        });
+    }
+
+    /// `EntityFlagsPredicate` asks the entity itself: a charged blaze is on
+    /// fire though it is fire-immune, a fox crouches by its own flag and any
+    /// other mob by its pose. A loot table's condition sees the same fire.
+    #[test]
+    #[ignore = "daily"]
+    fn fire_and_sneaking_conditions_follow_the_mobs_own_answer() {
+        use horizon_client::mobs::{Mob, drops, fox, sync};
+        super::super::native_entity_refs::tests::with_game(|game| {
+            let mob =
+                |kind: &str| Mob::new(32430, game.res.mob_types()[kind].clone(), Vec3::ZERO, 0.0);
+            let flags = |m: &Mob| {
+                let view = game.mob_entity(m);
+                let flag = |name: &str| {
+                    let predicate = serde_json::json!({"minecraft:flags": {name: true}});
+                    adv::entity(&predicate, &view, &View(game), view.position)
+                };
+                let loot = drops::loot_entity(m, None);
+                (flag("is_on_fire"), loot.on_fire, flag("is_sneaking"))
+            };
+            let mut blaze = mob("minecraft:blaze");
+            blaze.fire_ticks = 100;
+            assert_eq!(flags(&blaze), (false, false, false));
+            blaze.fire_ticks = 0;
+            blaze.extra.flag = true;
+            assert_eq!(flags(&blaze), (true, true, false));
+            let mut fox = mob("minecraft:fox");
+            fox.fire_ticks = 100;
+            assert_eq!(flags(&fox), (true, true, false));
+            fox.fire_ticks = 0;
+            fox.extra.ints[0] |= fox::CROUCHING;
+            assert_eq!(flags(&fox), (false, false, true));
+            let mut cat = mob("minecraft:cat");
+            assert_eq!(flags(&cat), (false, false, false));
+            cat.extra.pose = sync::CROUCHING;
+            assert_eq!(flags(&cat), (false, false, true));
         });
     }
 

@@ -117,9 +117,13 @@ impl Game<'_> {
         })
     }
     /// Whether the entity crouches (`Entity.isCrouching`: the crouching
-    /// pose).
+    /// pose, or a fox's own flag).
     pub(super) fn entity_is_crouching(&self, entity: EntityRef) -> Option<bool> {
-        Some(self.entity_pose(entity)? == "crouching")
+        Some(match self.native_own_state_body(entity)? {
+            Body::Player(p) => player_pose(p.pose) == "crouching",
+            Body::Mob(m) => m.is_crouching(),
+            Body::Other => false,
+        })
     }
     /// Whether the entity sits, by its own vanilla test (`Mob::sitting`),
     /// on either side. `None` for kinds without a sitting test (players
@@ -154,7 +158,8 @@ impl Game<'_> {
     }
     /// Whether the entity is on fire (`Entity.isOnFire`): not fire-immune, not
     /// overridden false (`WitherSkull`, `ShulkerBullet`), and either burning
-    /// (`fire_ticks > 0`) or carrying the client's synced on-fire flag.
+    /// (`fire_ticks > 0`) or carrying the client's synced on-fire flag. A
+    /// charged blaze is on fire too (`Blaze.isOnFire`).
     /// Every entity kind answers on a server; on a remote client, only the
     /// local player's own fire state is available (`None` for any other entity).
     pub(super) fn entity_is_on_fire(&self, entity: EntityRef) -> Option<bool> {
@@ -165,6 +170,9 @@ impl Game<'_> {
             }
             let p = self.player.as_ref()?;
             return Some(p.fire_ticks > 0 || self.remote.as_ref().is_some_and(|r| r.own_on_fire));
+        }
+        if let Target::Mob(id) = target {
+            return Some(self.mobs.iter().find(|m| m.id == id)?.is_on_fire_by_type());
         }
         Some(self.read_entity_base(target)?.is_on_fire())
     }
@@ -2600,6 +2608,39 @@ mod pose_tests {
     use horizon_core::geometry::Vec3;
     use horizon_protocol::entity_data::{Value, serializer};
     use mod_api::{EntityRef, Pose, WorldEpoch};
+
+    /// Some types override what these reads name: a charged blaze is on fire
+    /// though it is fire-immune, a fox crouches by its own flag and keeps its
+    /// pose, and a panda is aggressive by its gene, whatever the mob flag says.
+    #[test]
+    #[ignore = "daily"]
+    fn fire_crouch_and_anger_follow_the_types_that_answer_for_themselves() {
+        with_game(|game| {
+            for (id, kind) in [(43, "blaze"), (44, "fox"), (45, "panda")] {
+                let kind = game.res.mob_types()[&*format!("minecraft:{kind}")].clone();
+                game.mobs.push(Mob::new(id, kind, Vec3::ZERO, 0.0));
+            }
+            let reads = |game: &crate::game::Game<'_>| {
+                let entity = |id| game.entity(id).unwrap();
+                [
+                    entity(43).is_on_fire(game),
+                    entity(44).is_crouching(game),
+                    game.mob(entity(45)).unwrap().is_aggressive(game),
+                ]
+                .map(Option::unwrap)
+            };
+            game.mobs[0].fire_ticks = 100;
+            game.mobs[2].ai.aggressive = true;
+            assert_eq!(reads(game), [false; 3]);
+            game.mobs[0].fire_ticks = 0;
+            game.mobs[0].extra.flag = true;
+            game.mobs[1].extra.ints[0] |= horizon_client::mobs::fox::CROUCHING;
+            game.mobs[2].ai.aggressive = false;
+            game.mobs[2].extra.variant = horizon_client::mobs::panda::AGGRESSIVE;
+            assert_eq!(reads(game), [true; 3]);
+            assert_eq!(game.entity(44).unwrap().pose(game), Some("standing"));
+        });
+    }
 
     #[test]
     #[ignore = "daily"]
