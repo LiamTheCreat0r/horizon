@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher's app. The game joins it as a second activity, dev.horizon.GameActivity, with
+     android:process=":game" (mobile/README.md). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.horizon.mobile"
+    android:versionCode="1"
+    android:versionName="0.1.0">
+
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <!-- No backups: the account's tokens are in the app's private files. -->
+    <application
+        android:allowBackup="false"
+        android:hasCode="false"
+        android:icon="@drawable/icon"
+        android:label="Horizon"
+        android:theme="@android:style/Theme.DeviceDefault.DayNight">
+        <activity
+            android:name="android.app.NativeActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|locale|layoutDirection"
+            android:exported="true"
+            android:launchMode="singleTask">
+            <meta-data android:name="android.app.lib_name" android:value="horizon_mobile" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
