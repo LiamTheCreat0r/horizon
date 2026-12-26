@@ -18,5 +18,5 @@ already runs `UIApplicationMain`, `EventLoop::run` replays the launch and keeps 
 turning instead of starting one, and windows attach to the app's first `UIWindowScene`
 (`src/platform_impl/ios/event_loop.rs`, `window.rs`). `ActiveEventLoop::exit`, which winit ignores
 on iOS, ends the loop and the process (`app_state.rs`). Its bundled
-changelogs are left out. It is licensed under Apache-2.0
+changelogs and examples are left out. It is licensed under Apache-2.0
 (`LICENSE` in that folder).

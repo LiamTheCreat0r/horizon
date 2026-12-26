@@ -404,7 +404,9 @@ impl AppState {
 
     fn terminated_transition(&mut self) -> EventLoopHandler {
         match self.replace_state(AppStateImpl::Terminated) {
-            AppStateImpl::ProcessingEvents { handler, .. } => handler,
+            AppStateImpl::ProcessingEvents { handler, .. }
+            // Horizon iOS: `exit()`, once the pass's redraws are done.
+            | AppStateImpl::ProcessingRedraws { handler, .. } => handler,
             s => bug!("`LoopExiting` happened while not processing events {:?}", s),
         }
     }
