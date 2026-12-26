@@ -1057,6 +1057,31 @@ fn passenger_predicate_needs_a_matching_passenger() {
     boat.passengers.push(mob("minecraft:goat"));
     assert!(entity(&want, &boat, &Flat, [0.0; 3]));
 }
+/// `VehiclePredicate.matches` asks a passenger's `getVehicle`, however the passenger was reached.
+#[test]
+fn a_passengers_vehicle_is_what_it_rides() {
+    let mut goat = mob("minecraft:goat");
+    goat.passengers = vec![mob("minecraft:chicken")];
+    let mut boat = mob("minecraft:oak_boat");
+    boat.passengers = vec![goat];
+    let is = |kind: &str| json!({"entity_type": format!("minecraft:{kind}")});
+    for (want, holds) in [
+        (json!({"passenger": {"vehicle": is("oak_boat")}}), true),
+        (json!({"passenger": {"vehicle": is("goat")}}), false),
+        (
+            json!({"passenger": {"passenger": {"vehicle": is("goat")}}}),
+            true,
+        ),
+        (
+            json!({"passenger": {"passenger": {"vehicle": {"vehicle": is("oak_boat")}}}}),
+            true,
+        ),
+        (json!({"passenger": {"vehicle": {"vehicle": {}}}}), false),
+        (json!({"vehicle": {}}), false),
+    ] {
+        assert_eq!(entity(&want, &boat, &Flat, [0.0; 3]), holds, "{want}");
+    }
+}
 /// `EntityNbtPredicate.matches`: the entity's saved compound holds the
 /// pattern (`NbtUtils.compareNbt(…, true)`); without one it fails.
 #[test]
@@ -2668,7 +2693,7 @@ fn a_player_condition_naming_a_predicate_file_asks_for_everything() {
     assert!(!tree.may_look(inline) && !tree.may_test_nbt(inline) && !tree.may_test_slots(inline));
 }
 #[test]
-fn a_command_predicate_asks_only_the_player_facts_it_names() {
+fn a_command_predicate_asks_only_the_facts_it_names() {
     let player = |p: Value| {
         json!({"condition": "minecraft:entity_properties", "entity": "this",
             "predicate": {"type_specific/player": p}})
@@ -2717,6 +2742,24 @@ fn a_command_predicate_asks_only_the_player_facts_it_names() {
                 {"advancements": {"minecraft:story/root": true}}))]}),
             FactsAsked {
                 advancements: true,
+                ..none
+            },
+        ),
+        // What an entity rides, and who rides it.
+        (
+            json!({"condition": "minecraft:entity_properties", "entity": "this",
+            "predicate": {"vehicle": {"entity_type": "minecraft:pig"}}}),
+            FactsAsked {
+                vehicle: true,
+                ..none
+            },
+        ),
+        (
+            json!({"condition": "minecraft:inverted", "term": {
+            "condition": "minecraft:entity_properties", "entity": "this",
+            "predicate": {"minecraft:passenger": {}}}}),
+            FactsAsked {
+                passengers: true,
                 ..none
             },
         ),
