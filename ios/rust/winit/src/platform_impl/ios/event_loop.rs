@@ -33,8 +33,8 @@ use crate::window::{CustomCursor, CustomCursorSource, Theme};
 
 use super::app_state::{send_occluded_event_for_all_windows, AppState, EventWrapper};
 use super::notification_center::create_observer;
-use crate::event::WindowEvent;
 use super::{app_state, monitor, MonitorHandle};
+use crate::event::WindowEvent;
 
 #[derive(Debug)]
 pub struct ActiveEventLoop {
@@ -192,7 +192,7 @@ impl<T: 'static> EventLoop<T> {
             // `applicationDidBecomeActive:`
             unsafe { UIApplicationDidBecomeActiveNotification },
             move |notification| {
-                // Horizon iOS: the app is in front again: its windows have the focus.
+                // Horizon iOS: the app is in front again: its key window has the focus.
                 if let Some(app) = unsafe { notification.object() } {
                     let app: Retained<UIApplication> = unsafe { Retained::cast(app) };
                     app_state::send_window_event_for_all_windows(&app, WindowEvent::Focused(true));
