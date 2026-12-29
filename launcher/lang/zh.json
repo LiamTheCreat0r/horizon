@@ -2348,5 +2348,10 @@
   "The other mod will be tried.": "将尝试使用另一个模组。",
   "The other {count} will be tried.": "将尝试使用其余 {count} 个模组。",
   "1 native mod will be tried.": "将尝试使用 1 个原生模组。",
-  "{count} native mods will be tried.": "将尝试使用 {count} 个原生模组。"
+  "{count} native mods will be tried.": "将尝试使用 {count} 个原生模组。",
+  "Add a button": "添加按钮",
+  "Button layout": "按钮布局",
+  "Could not save the touch controls: {error}": "无法保存触屏控制：{error}",
+  "How you play": "操作方式",
+  "Reset touch controls": "重置触屏控制"
 }
