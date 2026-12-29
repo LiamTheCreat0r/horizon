@@ -1,6 +1,7 @@
 //! The blocky look's building blocks and the hover tracking every look shares.
 use super::*;
 use crate::a11y::A11yName;
+use gpui::{canvas, MouseButton, MouseMoveEvent, MouseUpEvent};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Kind {
@@ -572,6 +573,49 @@ pub(crate) fn sync_system_clipboard(text: String) {
             }
         }
     });
+}
+
+/// Lets a finger drag what the mouse drags: a slider or the colour strip, which this fills as its
+/// child. GPUI scrolls with a finger's drag unless an element claims it.
+pub(crate) fn finger_drags() -> impl IntoElement {
+    let part = |bounds: Bounds<Pixels>, _: (), window: &mut Window, _: &mut App| {
+        window.on_mouse_event(move |drag: &gpui::TouchDragEvent, phase, window, cx| {
+            if phase != gpui::DispatchPhase::Bubble || !bounds.contains(&drag.start_position) {
+                return;
+            }
+            let (position, button) = (drag.position, MouseButton::Left);
+            let event = match drag.phase {
+                gpui::TouchPhase::Started => {
+                    window.prevent_default();
+                    gpui::PlatformInput::MouseDown(MouseDownEvent {
+                        button,
+                        position,
+                        click_count: 1,
+                        ..Default::default()
+                    })
+                }
+                gpui::TouchPhase::Moved => gpui::PlatformInput::MouseMove(MouseMoveEvent {
+                    position,
+                    pressed_button: Some(button),
+                    ..Default::default()
+                }),
+                _ => gpui::PlatformInput::MouseUp(MouseUpEvent {
+                    button,
+                    position,
+                    click_count: 1,
+                    ..Default::default()
+                }),
+            };
+            window.defer(cx, move |window, cx| {
+                window.dispatch_event(event, cx);
+            });
+        });
+    };
+    canvas(|_, _, _| {}, part)
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
 }
 
 /// An on/off switch: a square knob sliding in a sunk track that turns violet when on.
