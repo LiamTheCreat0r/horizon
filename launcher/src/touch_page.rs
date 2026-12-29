@@ -411,7 +411,7 @@ impl Launcher {
                     .rounded(px(radius::ROW))
                     .border_1()
                     .border_color(if on {
-                        ui::color(ui::look().accent_soft).into()
+                        ui::color(ui::look().accent_soft)
                     } else {
                         white(0.08)
                     })
@@ -741,7 +741,7 @@ impl Launcher {
                     .rounded(px(if control == MOVE { half } else { half * 0.35 }))
                     .border(px(if on { 2. } else { 1. }))
                     .border_color(if on {
-                        ui::color(ui::look().accent_soft).into()
+                        ui::color(ui::look().accent_soft)
                     } else {
                         white(seen)
                     })
@@ -959,7 +959,7 @@ impl Launcher {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let t = self.theme;
-        let mut chips = |all: Vec<(String, String)>| {
+        let chips = |all: Vec<(String, String)>| {
             let chips = all.into_iter().map(|(key, name)| {
                 let id = SharedString::from(format!("touch-new-{key}"));
                 keyboard(div().id(id), &t)

@@ -1396,7 +1396,7 @@ impl Launcher {
                 Page::Settings => "sliders-horizontal",
             };
             let tint = if on {
-                ui::color(accent.accent_soft).into()
+                ui::color(accent.accent_soft)
             } else {
                 white(ink::QUIET)
             };
