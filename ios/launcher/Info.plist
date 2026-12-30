@@ -27,6 +27,13 @@
 		<integer>1</integer>
 		<integer>2</integer>
 	</array>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.games</string>
+	<!-- Game Mode: the second key is the one iOS 18 reads. -->
+	<key>LSSupportsGameMode</key>
+	<true/>
+	<key>GCSupportsGameMode</key>
+	<true/>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIFileSharingEnabled</key>
