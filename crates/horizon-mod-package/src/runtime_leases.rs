@@ -367,19 +367,33 @@ pub fn open_or_create(
     }
 }
 
+/// The folder a walk to `path` that follows no link begins at: its file system's root. An iPhone
+/// lets an app open nothing above its own folder, which nobody else can change, so it begins there.
+pub fn anchor(path: &Path) -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "ios")]
+    if let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) {
+        let own = home.canonicalize().ok();
+        if let Some(home) = [Some(home), own]
+            .into_iter()
+            .flatten()
+            .find(|home| path.starts_with(home))
+        {
+            return Some(home);
+        }
+    }
+    path.ancestors().last().map(Path::to_owned)
+}
+
 /// Resolve an authoritative absolute directory with no symlink/reparse traversal.
 pub fn open_directory(path: &Path) -> Result<Dir, Error> {
     use std::path::Component;
     if !path.is_absolute() {
         return Err(Error::Unsafe(path.into()));
     }
-    let root = path
-        .ancestors()
-        .last()
-        .ok_or_else(|| Error::Unsafe(path.into()))?;
-    let mut directory = Dir::open_ambient_dir(root, cap_std::ambient_authority())?;
+    let root = anchor(path).ok_or_else(|| Error::Unsafe(path.into()))?;
+    let mut directory = Dir::open_ambient_dir(&root, cap_std::ambient_authority())?;
     for component in path
-        .strip_prefix(root)
+        .strip_prefix(&root)
         .map_err(|_| Error::Unsafe(path.into()))?
         .components()
     {

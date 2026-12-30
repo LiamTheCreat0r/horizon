@@ -50,6 +50,10 @@ impl Launcher {
     }
 
     pub(crate) fn drain(&mut self, window: gpui::AnyWindowHandle, cx: &mut Context<Self>) {
+        #[cfg(target_os = "ios")]
+        if self.can_start_selected() && horizon_launcher::ios::plays_at_start() {
+            self.play();
+        }
         let mut changed = self.disk.observe_writes(backend::version_writes());
         // A game said which shader API it serves: the packs judged by the launcher's own line
         // while it was asked are judged again.

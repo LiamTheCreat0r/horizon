@@ -68,13 +68,11 @@ pub(crate) fn mark_used(path: &Path) -> Result<(), Error> {
             stamp,
         )
     };
-    let anchor = folder
-        .ancestors()
-        .last()
+    let anchor = horizon_platform::mod_package::runtime_leases::anchor(folder)
         .ok_or_else(|| Error::Unsafe(path.to_owned()))?;
-    let mut directory = Dir::open_ambient_dir(anchor, cap_std::ambient_authority())?;
+    let mut directory = Dir::open_ambient_dir(&anchor, cap_std::ambient_authority())?;
     for part in folder
-        .strip_prefix(anchor)
+        .strip_prefix(&anchor)
         .map_err(|_| Error::Unsafe(path.to_owned()))?
         .components()
     {

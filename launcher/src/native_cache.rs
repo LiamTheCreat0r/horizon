@@ -136,9 +136,14 @@ fn native_root(build_dir: &Path) -> Result<(PathBuf, Dir), Error> {
     let root = build_dir.canonicalize()?.join("native");
     checked(&root, true)?;
     fs::create_dir_all(&root)?;
-    let anchor = root.ancestors().last().expect("canonical root is absolute");
-    let mut directory = Dir::open_ambient_dir(anchor, cap_std::ambient_authority())?;
-    for component in root.strip_prefix(anchor).expect("root anchor").components() {
+    let anchor = horizon_platform::mod_package::runtime_leases::anchor(&root)
+        .expect("canonical root is absolute");
+    let mut directory = Dir::open_ambient_dir(&anchor, cap_std::ambient_authority())?;
+    for component in root
+        .strip_prefix(&anchor)
+        .expect("root anchor")
+        .components()
+    {
         directory = directory.open_dir_nofollow(component.as_os_str())?;
     }
     Ok((root, directory))

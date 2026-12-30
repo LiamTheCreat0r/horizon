@@ -24,6 +24,14 @@ pub fn playing() -> bool {
     PLAYING.load(Ordering::Relaxed)
 }
 
+/// Whether the app was started with `HORIZON_LAUNCHER_PLAY=1`, to press Play by itself: a
+/// computer that tests the app can set it, and has no finger. True once.
+pub fn plays_at_start() -> bool {
+    static ASKED: AtomicBool = AtomicBool::new(false);
+    std::env::var_os("HORIZON_LAUNCHER_PLAY").is_some_and(|v| v == "1")
+        && !ASKED.swap(true, Ordering::Relaxed)
+}
+
 #[derive(serde::Deserialize)]
 struct About {
     /// The commit it is built from.
