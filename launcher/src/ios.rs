@@ -3,6 +3,7 @@
 //! process: it takes the screen over, and ending it ends the app. The launcher keeps a version
 //! folder that stands for that game: a developer's own build, as on Android.
 use crate::backend;
+use crate::i18n::tr;
 use std::ffi::{c_char, c_int, c_void, CString, OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;
@@ -104,6 +105,55 @@ fn version(revision: &str) -> Result<String, String> {
         write(backend::COMPLETE, "")?;
     }
     Ok(tag)
+}
+
+/// The computed tables of the app's Minecraft version, beside the app's program. They came with
+/// the app: nothing publishes them yet (docs/prepare-without-java.md).
+fn facts(version: &str) -> Result<PathBuf, String> {
+    let facts = app()?.join(format!("horizon-facts-{version}.zip"));
+    facts.is_file().then_some(facts).ok_or_else(|| {
+        tr("This app can't get the game ready on the phone: it was built without the prepared tables.")
+            .into()
+    })
+}
+
+/// Downloads the player's Minecraft files and prepares them for `tag`.
+pub(crate) fn prepare(tag: &str, log: &dyn Fn(String), cancel: &AtomicBool) -> Result<(), String> {
+    backend::set_prepare_step(backend::PrepareStep::Files);
+    let lock = serde_json::from_str(include_str!("../../research-lock.json"));
+    let pins = lock
+        .ok()
+        .and_then(|lock| crate::sources::Pins::read(&lock))
+        .ok_or("research-lock.json doesn't pin the Minecraft files")?;
+    // Before the download: without them it would be for nothing.
+    let facts = facts(&pins.version)?;
+    let minecraft = backend::data_dir().join("minecraft");
+    let fetch = |url: &str| crate::downloads::install_metadata_with(url, cancel);
+    // Only for an account that owns the game, a developer's app too.
+    backend::download_owned(&pins, &minecraft, &fetch, cancel, log)?;
+    if cancel.load(Ordering::Acquire) {
+        return Err(backend::prepare_job::cancelled());
+    }
+    backend::set_prepare_step(backend::PrepareStep::Prepare);
+    // Where the version's link points ([`version`]).
+    let resources = backend::resources(tag);
+    let name = resources
+        .file_name()
+        .ok_or("The version has no resources folder.")?;
+    let out = backend::data_dir().join(RESOURCES).join(name);
+    crate::phone_files::assemble(
+        &crate::phone_files::Sources {
+            facts: &facts,
+            minecraft: &minecraft,
+            version: &pins.version,
+        },
+        &out,
+        log,
+        &|| cancel.load(Ordering::Acquire),
+    )?;
+    // The prepared files hold all that the game reads: the downloads would only double the space.
+    let _ = fs::remove_dir_all(&minecraft);
+    Ok(())
 }
 
 /// It never returns.

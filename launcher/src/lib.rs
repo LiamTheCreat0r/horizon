@@ -49,6 +49,9 @@ pub mod native_status;
 pub mod nightly;
 pub mod other_launchers;
 pub mod packs;
+#[cfg(any(target_os = "ios", test))]
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+mod phone_files;
 pub mod pictures;
 pub(crate) mod private_build_dir;
 pub mod private_window;

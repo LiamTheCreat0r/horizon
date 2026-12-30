@@ -2356,5 +2356,5 @@
   "Could not save the touch controls: {error}": "无法保存触屏控制：{error}",
   "How you play": "操作方式",
   "Reset touch controls": "重置触屏控制",
-  "This iPhone doesn't have the game's prepared files yet.": "这部 iPhone 上还没有准备好的游戏文件。"
+  "This app can't get the game ready on the phone: it was built without the prepared tables.": "此应用无法在手机上准备游戏：构建时未包含准备好的数据表。"
 }

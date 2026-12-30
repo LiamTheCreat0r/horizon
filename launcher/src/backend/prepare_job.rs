@@ -194,9 +194,11 @@ fn run(
     output: Option<&mut Lines<'_>>,
     stop: &Stop<'_>,
 ) -> Result<ExitStatus, String> {
-    // Preparing runs Java and other programs.
-    if cfg!(target_os = "ios") {
-        return Err(tr("This iPhone doesn't have the game's prepared files yet.").into());
+    // Preparing runs Java and other programs, which an iPhone can't.
+    #[cfg(target_os = "ios")]
+    if true {
+        let _ = (minecraft, from, output);
+        return crate::ios::prepare(tag, log, stop.downloads()).map(|()| ExitStatus::default());
     }
     let (cmd, minecraft) = super::preparer(tag, minecraft, from, log, stop)?;
     if stop.requested() {

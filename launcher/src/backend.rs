@@ -2702,6 +2702,20 @@ fn download_for_owner(
     }
 }
 
+/// [`download_for_owner`] for a phone, where nothing else can bring the files.
+#[cfg(target_os = "ios")]
+pub(crate) fn download_owned(
+    pins: &sources::Pins,
+    dir: &Path,
+    fetch: sources::Fetch,
+    cancel: &AtomicBool,
+    log: &dyn Fn(String),
+) -> Result<(), String> {
+    download_for_owner(pins, dir, fetch, cancel, log)
+        .into_result()
+        .map_err(|e| e.trim_start_matches("\n  • ").to_string())
+}
+
 /// Downloads Minecraft `id` (any version on Mojang's list, its version file's sha1 from it) into
 /// Horizon's own game folder, in the official launcher's layout, for an account that owns the
 /// game (asked again now). Returns that folder.
@@ -2836,6 +2850,7 @@ fn download_for(
                 "{name} owns Minecraft: downloading {v} from Mojang"
             ));
             let os = match sources::Os::current() {
+                _ if cfg!(target_os = "ios") => "ios",
                 sources::Os::Linux => "linux",
                 sources::Os::MacOs => "osx",
                 sources::Os::Windows => "windows",

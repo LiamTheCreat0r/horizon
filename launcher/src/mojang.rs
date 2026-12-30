@@ -106,7 +106,11 @@ fn download_with(
     let libraries = manifest["libraries"]
         .as_array()
         .ok_or("The version file has no libraries")?;
-    for library in libraries.iter().filter(|l| allowed(l, os)) {
+    for library in libraries
+        .iter()
+        // A phone only needs the jar and the assets: none of Java's code runs there.
+        .filter(|l| os != "ios" && allowed(l, os))
+    {
         // Before 1.19 a library's natives for this system are a classifier of its own.
         let native = native_classifier(library, os)
             .map(|key| &library["downloads"]["classifiers"][key.as_str()]);
