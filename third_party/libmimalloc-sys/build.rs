@@ -89,6 +89,12 @@ fn main() {
         }
     }
 
+    // Horizon: on Apple systems mimalloc keeps a thread's heap in two fixed thread slots, which a
+    // second mimalloc in the process takes for its own. This one gets slots from the system.
+    if target_vendor == "apple" && env::var_os("CARGO_FEATURE_SHARED_PROCESS").is_some() {
+        build.define("MI_TLS_MODEL_DYNAMIC_PTHREADS", "1");
+    }
+
     if env::var_os("CARGO_FEATURE_SECURE").is_some() {
         build.define("MI_SECURE", "4");
     }

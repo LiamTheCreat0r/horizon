@@ -3175,6 +3175,7 @@ dependencies = [
  "image",
  "keyring",
  "libc",
+ "libmimalloc-sys",
  "objc2-app-kit 0.3.2",
  "object 0.39.1",
  "oo7 0.6.0",
