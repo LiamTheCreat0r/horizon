@@ -282,7 +282,7 @@ impl Title {
         // high at `height - 10`; `extractContents` underlines it while
         // hovered or focused, and its press opens the credits.
         let tw = HudBatch::text_width(atlas, notice).ceil();
-        let rect = [w - tw - 2.0, h - 10.0, tw, 10.0];
+        let rect = [w - tw - 2.0 - self.side_inset.get(), h - 10.0, tw, 10.0];
         self.credits_button.set(rect);
         crate::widgets::record_with_id(
             Some(Self::NOTICE_CHILD_ID),
@@ -313,7 +313,7 @@ impl Title {
             "Not affiliated with Mojang or Microsoft",
         );
         let tw = HudBatch::text_width(atlas, notice).ceil();
-        let rect = [w - tw - 2.0, h - 10.0, tw, 10.0];
+        let rect = [w - tw - 2.0 - self.side_inset.get(), h - 10.0, tw, 10.0];
         batch.text_styled(
             atlas,
             &Text::literal(notice),
@@ -447,11 +447,12 @@ impl Title {
                     }
                 }
                 let version = format!("Horizon {} (Rust)", horizon_core::VANILLA_VERSION);
-                batch.text(atlas, &version, 2.0, h - 10.0, u32::MAX, true);
+                let left = 2.0 + self.side_inset.get();
+                batch.text(atlas, &version, left, h - 10.0, u32::MAX, true);
                 // A nightly names its build in the top-left corner, the one spot no button reaches at any GUI
                 // scale, so screenshots and reports say which build they come from.
                 if let Some(nightly) = horizon_core::release::nightly_label() {
-                    batch.text(atlas, &nightly, 2.0, 2.0, u32::MAX, true);
+                    batch.text(atlas, &nightly, left, 2.0, u32::MAX, true);
                 }
                 if !self.is_child_removed(Self::NOTICE_CHILD_ID) {
                     self.draw_notice(atlas, batch, cursor);

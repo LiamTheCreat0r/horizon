@@ -378,6 +378,9 @@ impl super::Game<'_> {
     fn tutorial_toast(&self, hint: Hint, progress: Option<f32>) -> Option<HintToast> {
         use horizon_client::{keybinds, text::Text};
         let key = |mapping: &str| keybinds::display_name(self.settings.keys.get(mapping)).plain();
+        // ios: the touch controls' names, for a phone has no keys.
+        #[cfg(target_os = "ios")]
+        let key = |mapping: &str| touch_control(mapping).unwrap_or_else(|| key(mapping));
         let (title_key, fallback, description_key, description, icon_args) = match hint {
             Hint::Move => (
                 "tutorial.move.title",
@@ -433,6 +436,12 @@ impl super::Game<'_> {
                 "The recipe book can help",
                 vec![],
             ),
+        };
+        #[cfg(target_os = "ios")]
+        let (title_key, description_key) = match hint {
+            Hint::Move => ("horizon.touch.tutorial.move", description_key),
+            Hint::Look => (title_key, "horizon.touch.tutorial.look"),
+            _ => (title_key, description_key),
         };
         let substitute = |mut text: String, values: &[String]| {
             for (i, value) in values.iter().enumerate() {
@@ -633,6 +642,19 @@ fn social_hint_progress(fully_visible_ms: i64) -> (bool, f32) {
         fully_visible_ms <= 8000,
         (fully_visible_ms as f32 / 8000.0).min(1.0),
     )
+}
+
+/// The touch control that does what `mapping`'s key does, by the name on it.
+#[cfg(target_os = "ios")]
+fn touch_control(mapping: &str) -> Option<String> {
+    use horizon_client_render::touch::{label, layout::Control};
+    let control = match mapping {
+        "key.jump" => Control::Jump,
+        "key.attack" => Control::Attack,
+        "key.inventory" => Control::Inventory,
+        _ => return None,
+    };
+    Some(label(control, false, false))
 }
 
 #[cfg(test)]
