@@ -472,6 +472,15 @@ fn spawn_inner(
     piped: bool,
     stop: Option<&AtomicBool>,
 ) -> std::io::Result<std::process::Child> {
+    #[cfg(target_os = "ios")]
+    if is_horizon(command) {
+        let words = override_value(command, GAME)
+            .flatten()
+            .and_then(|words| serde_json::from_str::<Vec<std::ffi::OsString>>(words.to_str()?).ok())
+            .map(|words| words.into_iter().skip(1).collect());
+        let args = words.unwrap_or_else(|| command.get_args().map(ToOwned::to_owned).collect());
+        return crate::ios::play(command, args);
+    }
     #[cfg(not(unix))]
     let _ = (piped, stop);
     #[cfg(unix)]

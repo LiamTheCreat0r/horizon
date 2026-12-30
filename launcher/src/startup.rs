@@ -117,6 +117,11 @@ fn run_launcher() {
     let settings = horizon_launcher::backend::Settings::load();
     horizon_launcher::proxy::announce(settings.proxy.clone(), settings.custom_cert_path.clone());
 
+    #[cfg(target_os = "ios")]
+    if let Err(error) = horizon_launcher::ios::start() {
+        eprintln!("The app's game is not installed: {error}");
+    }
+
     // The setup wizard and `horizon-launcher.exe uninstall` (what Control Panel runs) are windows,
     // not CLI commands: asked of the CLI parser first, `uninstall` was refused as an unknown
     // subcommand, with the error going to the console that Control Panel's start doesn't have.

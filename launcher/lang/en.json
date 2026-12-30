@@ -2240,5 +2240,6 @@
   "Button layout": "Button layout",
   "Could not save the touch controls: {error}": "Could not save the touch controls: {error}",
   "How you play": "How you play",
-  "Reset touch controls": "Reset touch controls"
+  "Reset touch controls": "Reset touch controls",
+  "This iPhone doesn't have the game's prepared files yet.": "This iPhone doesn't have the game's prepared files yet."
 }

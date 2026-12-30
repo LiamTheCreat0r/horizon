@@ -2355,5 +2355,6 @@
   "Button layout": "按钮布局",
   "Could not save the touch controls: {error}": "无法保存触屏控制：{error}",
   "How you play": "操作方式",
-  "Reset touch controls": "重置触屏控制"
+  "Reset touch controls": "重置触屏控制",
+  "This iPhone doesn't have the game's prepared files yet.": "这部 iPhone 上还没有准备好的游戏文件。"
 }

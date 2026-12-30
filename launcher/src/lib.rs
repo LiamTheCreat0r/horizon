@@ -29,6 +29,8 @@ pub mod import;
 pub mod installer;
 pub mod instances;
 pub mod instances_mrpack;
+#[cfg(target_os = "ios")]
+pub mod ios;
 pub mod java;
 pub mod java_launch;
 pub mod launch;

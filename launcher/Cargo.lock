@@ -3139,6 +3139,7 @@ version = "0.2.0"
 dependencies = [
  "async-channel",
  "base64 0.22.1",
+ "block2 0.6.2",
  "cap-fs-ext",
  "cap-std",
  "chacha20poly1305",

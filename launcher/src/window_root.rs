@@ -123,6 +123,10 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(target_os = "ios")]
+        if horizon_launcher::ios::playing() {
+            return div();
+        }
         let covered = window.insets().effective();
         div()
             .relative()
