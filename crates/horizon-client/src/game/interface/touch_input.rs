@@ -182,6 +182,19 @@ impl Game<'_> {
         Some([r.config.width as f32, r.config.height as f32])
     }
 
+    /// Keeps the title screen's corner texts off the screen's round corners: at the edge of what
+    /// iOS calls safe, in a window whose GUI is `width` wide.
+    pub(in crate::game) fn inset_title(&self, width: f32) {
+        let (Some(title), Some(window)) = (&self.title, &self.window) else {
+            return;
+        };
+        use winit::platform::ios::WindowExtIOS;
+        let whole = window.outer_size().width.max(1);
+        // Sideways, iOS keeps both sides equally clear.
+        let side = whole.saturating_sub(window.safe_area_size().width) as f32 / 2.0;
+        title.side_inset.set((side / whole as f32 * width).ceil());
+    }
+
     fn touch_playing(&self) -> bool {
         self.title.is_none()
             && self.screen == Screen::Playing

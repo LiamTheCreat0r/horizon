@@ -516,6 +516,9 @@ pub struct Title {
     warning_check: Cell<[f32; 4]>,
     /// The bottom notice's `PlainTextButton` as last drawn: x, y, width, height.
     credits_button: Cell<[f32; 4]>,
+    /// How far the texts in the window's corners stay from its sides, in GUI pixels, beyond
+    /// vanilla's 2: a phone's screen is rounded there. 0 elsewhere.
+    pub side_inset: Cell<f32>,
     /// Gates idle 3D title banner tilt/oxidation via the off-by-default `titleBannerMode` Extra.
     title_banner_mode: Cell<crate::extras::TitleBannerMode>,
     edition_3d: RefCell<Edition3d>,
@@ -867,7 +870,7 @@ impl Title {
                 "Not affiliated with Mojang or Microsoft",
             );
             let tw = HudBatch::text_width(atlas, &notice).ceil();
-            let rect = [cw - tw - 2.0, ch - 10.0, tw, 10.0];
+            let rect = [cw - tw - 2.0 - self.side_inset.get(), ch - 10.0, tw, 10.0];
             self.credits_button.set(rect);
             children.push(mod_api::ScreenChild::new(
                 Self::NOTICE_CHILD_ID,
@@ -994,6 +997,7 @@ impl Title {
             message_lines: Cell::new(1),
             warning_check: Cell::new([0.0; 4]),
             credits_button: Cell::new([0.0; 4]),
+            side_inset: Cell::new(0.0),
             title_banner_mode: Cell::new(crate::extras::TitleBannerMode::Off),
             edition_3d: RefCell::new(Edition3d::default()),
             allows_multiplayer: true,
