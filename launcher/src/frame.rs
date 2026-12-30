@@ -1321,12 +1321,15 @@ impl Launcher {
         };
         let row = self.row_menu.rows.borrow().get(&id).copied()?;
         let t = self.theme;
-        let viewport = window.viewport_size();
+        let viewport = crate::window_root::room(window);
         let height = f32::from(viewport.height);
+        // The row was measured in the window, and the menu is placed in the launcher's part of it.
+        let covered = window.insets().effective();
         // The mockup's `rect.right + 12`, `min(rect.top - 8, innerHeight - 330)`: its ⋮ button
         // ends 6 px inside the row and sits in the row's middle.
-        let x = f32::from(row.origin.x + row.size.width) - 6. + 12.;
-        let button_top = f32::from(row.origin.y) + (f32::from(row.size.height) - 32.) / 2.;
+        let x = f32::from(row.origin.x + row.size.width - covered.left) - 6. + 12.;
+        let button_top =
+            f32::from(row.origin.y - covered.top) + (f32::from(row.size.height) - 32.) / 2.;
         // The note under Remove… takes a few lines more.
         let tall = if confirm && instance.kind == InstanceKind::Default {
             420.

@@ -109,6 +109,9 @@ futures-lite = "2"
 # Steam's Game Mode: gamescope's monitor and its width, read before GPUI starts (`gamescope`). The
 # x11rb GPUI itself uses.
 x11rb = { version = "0.13", default-features = false, features = ["randr"] }
+[target.'cfg(target_os = "ios")'.dependencies]
+# The colour of the phone's clock and battery (window_root::light_status_bar).
+gpui_platform_ios = { package = "gpui-fast-ios", version = "0.1.25" }
 [target.'cfg(target_os = "macos")'.dependencies]
 # Painting the window's title bar dark or light (titlebar::apply_appearance), and the system's
 # reduced motion (sky::moves): crates already in the lockfile through gpui and wgpu.

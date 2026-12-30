@@ -2569,6 +2569,8 @@ dependencies = [
 [[package]]
 name = "gpui-fast-linux"
 version = "0.1.25"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05796e1ab939aebe69ca4bd51f33076a7528a71c228c5f257b325be17cb1b39a"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -3151,6 +3153,7 @@ dependencies = [
  "gilrs",
  "glam",
  "gpui-fast",
+ "gpui-fast-ios",
  "gpui-fast-platform",
  "horizon-addresses",
  "horizon-cosmetics",
@@ -9669,3 +9672,8 @@ dependencies = [
  "syn 3.0.10",
  "winnow 1.0.5",
 ]
+
+[[patch.unused]]
+name = "gpui-fast-linux"
+version = "0.1.15"
+source = "git+https://github.com/horizon-rust/gpui-fast.git?rev=7d6482e88564f1feffbe600a37873a09daa716d3#7d6482e88564f1feffbe600a37873a09daa716d3"
