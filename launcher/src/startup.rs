@@ -169,7 +169,7 @@ fn run_launcher() {
             // elsewhere these are the sizes it always opened at.
             let (window, least) = crate::gamescope::window_sizes();
             let bounds = Bounds::centered(None, size(px(window.0), px(window.1)), cx);
-            cx.open_window(
+            let opening = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     window_min_size: Some(size(px(least.0), px(least.1))),
@@ -188,11 +188,19 @@ fn run_launcher() {
                     ..Default::default()
                 },
                 |window, cx| cx.new(|cx| crate::window_root::Shell::new(window, cx)),
-            )
-            .expect("window");
+            );
             cx.on_window_closed(|cx, _| shut_down(cx)).detach();
-            cx.activate(true);
+            show(opening, cx);
         });
+}
+
+/// Brings the app to the front once its window is open.
+pub fn show<V: 'static>(opening: gpui::Task<gpui::Result<gpui::WindowHandle<V>>>, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        opening.await.expect("window");
+        cx.update(|cx| cx.activate(true));
+    })
+    .detach();
 }
 
 #[cfg(test)]

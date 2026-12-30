@@ -5,6 +5,7 @@
 //! The pads are read on a thread of their own with gilrs, the library the game reads them with,
 //! and every pad counts as one: Steam Input's virtual pad and the Deck's own controls, or two
 //! pads on a desk, don't press twice. What they do reaches the window as [`Press`]es.
+#![cfg_attr(target_os = "ios", allow(dead_code))] // Nothing reads the pads there yet (`start`).
 
 use crate::pad_nav::{self, Dir, Want};
 use crate::{Launcher, Page};
@@ -266,8 +267,15 @@ fn stick_dir(x: f32, y: f32, past: f32) -> Option<Dir> {
     }
 }
 
+/// gilrs reads no pads on an iPhone.
+#[cfg(target_os = "ios")]
+pub(crate) fn start() -> Option<async_channel::Receiver<Press>> {
+    None
+}
+
 /// Reads the pads on a thread of its own and hands their presses over the channel. None where
 /// gilrs reads no pads (an unsupported platform) or can't start.
+#[cfg(not(target_os = "ios"))]
 pub(crate) fn start() -> Option<async_channel::Receiver<Press>> {
     let (tx, rx) = async_channel::unbounded();
     std::thread::Builder::new()
@@ -314,6 +322,7 @@ pub(crate) fn start() -> Option<async_channel::Receiver<Press>> {
 }
 
 /// What the connected pads hold now, all together.
+#[cfg(not(target_os = "ios"))]
 fn held(gilrs: &gilrs::Gilrs) -> Held {
     use gilrs::{Axis, Button};
     let mut held = Held::default();

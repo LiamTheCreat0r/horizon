@@ -15,8 +15,8 @@ object = { version = "0.39", default-features = false, features = ["read_core", 
 # The catalog and mod-owned trait injections share their generation rules.
 # GPUI Fast (longbridge/gpui-fast): Zed's GPUI with retained views and cached scroll layers, under
 # its own name. wgpu renders on Linux, not blade (#3812).
-gpui = { package = "gpui-fast", version = "0.1.15" }
-gpui_platform = { package = "gpui-fast-platform", version = "0.1.15", features = ["wayland", "x11", "font-kit"] }
+gpui = { package = "gpui-fast", version = "0.1.25" }
+gpui_platform = { package = "gpui-fast-platform", version = "0.1.25", features = ["wayland", "x11", "font-kit"] }
 ureq = { version = "2", features = ["json", "tls", "native-certs"], default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 rustls-pemfile = "2"
@@ -34,9 +34,7 @@ sha1 = "0.10"
 tokio = { version = "1", features = ["rt-multi-thread", "fs", "io-util", "sync", "time", "macros", "net"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "socks", "stream"] }
 futures-util = "0.3"
-# A controller drives the launcher (`gamepad.rs`): the gilrs the game reads controllers with, and
-# the channel that hands its presses to the window (already in the lockfile through gpui).
-gilrs = "0.11"
+# Hands a controller's presses to the window (`gamepad.rs`; already in the lockfile through gpui).
 async-channel = "2"
 httpdate = "1"
 # The mod browser checks Modrinth's SHA-512 before a pack reaches the game folder (browser/download.rs).
@@ -77,8 +75,6 @@ horizon-shader-api = { path = "../crates/horizon-shader-api" }
 horizon-release-sign = { path = "../crates/horizon-release-sign" }
 # Opt-in data collection: the consent, the outbox and its upload (docs/telemetry.md).
 horizon-telemetry = { path = "../crates/horizon-telemetry" }
-# Deleting a world moves it to the system's trash
-trash = "5"
 # Backup names carry the local time, as vanilla's do
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
@@ -91,6 +87,13 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 png = "0.18"
 cap-std = "3"
 cap-fs-ext = "3"
+
+# An iPhone has no trash for apps, and gilrs reads no controllers there.
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+# A controller drives the launcher (`gamepad.rs`): the gilrs the game reads controllers with.
+gilrs = "0.11"
+# Deleting a world moves it to the system's trash
+trash = "5"
 
 # Native builds at low priority (rust_toolchain::low_priority); already in the lockfile.
 [target.'cfg(unix)'.dependencies]
@@ -137,7 +140,7 @@ libc = "0.2"
 syn = "2"
 # Headless layout tests: GPUI's test platform draws without a GPU or a real window, and its
 # NoopTextSystem shapes deterministically (glass_server_dialog.rs's foot tests).
-gpui = { package = "gpui-fast", version = "0.1.13", features = ["test-support"] }
+gpui = { package = "gpui-fast", version = "0.1.25", features = ["test-support"] }
 
 # Same vendored mimalloc as the game workspace (see the root Cargo.toml): the registry
 # 0.1.49 build counts bits without POPCNT under MSVC, and `horizon-threads`' heap-owner
