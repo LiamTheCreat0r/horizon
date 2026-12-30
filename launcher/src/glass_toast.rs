@@ -114,18 +114,20 @@ impl Launcher {
                 .absolute()
                 .left(px(16.))
                 .right(px(16.))
-                .bottom(px(16.))
+                // A phone's page tabs stay in reach under it.
+                .bottom(px(if self.narrow() { 80. } else { 16. }))
                 // As wide as what it says, in the middle.
                 .flex()
                 .justify_center()
                 .child(
                     toast
                         .relative()
+                        .min_w_0()
                         .px(px(16.))
                         .py(px(12.))
                         .opacity(p)
                         .top(px(crate::motion::POP_RISE * (1. - p)))
-                        .child(line.relative().child(said)),
+                        .child(line.relative().min_w_0().child(said)),
                 ),
         )
     }
