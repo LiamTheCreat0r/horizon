@@ -78,6 +78,7 @@ impl Launcher {
             .is_none()
             .then_some(self.official_players)
             .flatten()
+            .filter(|_| Page::STARTS_PROGRAMS)
             .map(|count| {
                 div()
                     .id("official-players")

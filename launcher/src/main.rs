@@ -156,6 +156,9 @@ enum Page {
 }
 
 impl Page {
+    /// An iPhone's app can't start another program: no server to run, no other version to pick.
+    const STARTS_PROGRAMS: bool = !cfg!(target_os = "ios");
+
     /// `HORIZON_LAUNCHER_PAGE=mods` (or `modpacks`, `resourcepacks`, `shaders`, `servers`, `versions`,
     /// `settings`) opens on that page, for screenshots; Home otherwise (`getting-ready`: Home
     /// preparing, `home::getting_ready_preview`; `sign-in`: the owner gate's sheet with a
@@ -202,8 +205,7 @@ impl Page {
             {
                 false
             }
-            // An iPhone's app can't start another program: no server, and no other version.
-            Page::Servers | Page::Versions if cfg!(target_os = "ios") => false,
+            Page::Servers | Page::Versions if !Self::STARTS_PROGRAMS => false,
             Page::Wardrobe | Page::Shop => wardrobe,
             _ => true,
         })

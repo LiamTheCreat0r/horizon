@@ -56,14 +56,15 @@ impl Launcher {
                     )),
                 );
             }
-            actions = actions.child(
+            let versions = Page::STARTS_PROGRAMS.then(|| {
                 button("go-versions", "Choose a version", Kind::Secondary, &t).on_click(
                     cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.go(Page::Versions);
                         cx.notify();
                     }),
-                ),
-            );
+                )
+            });
+            actions = actions.children(versions);
             // A failure is a card: what happened as its title, the plain reason, the actions.
             let middle = match &failed {
                 Some((what, why, _)) => div().pt(px(24.)).child(
@@ -115,7 +116,11 @@ impl Launcher {
                 .pt(px(28.))
                 .child(page_header(
                     "Play",
-                    "Start the game, or run a server for others to join.",
+                    if Page::STARTS_PROGRAMS {
+                        "Start the game, or run a server for others to join."
+                    } else {
+                        ""
+                    },
                     &t,
                 ))
                 // A version deleted while the window was open leaves none selected: why, here too.

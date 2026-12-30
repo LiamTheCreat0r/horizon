@@ -407,6 +407,7 @@ impl Launcher {
             .is_none()
             .then_some(self.official_players)
             .flatten()
+            .filter(|_| Page::STARTS_PROGRAMS)
             .map(|count| {
                 link(
                     "official-players",
@@ -1037,7 +1038,7 @@ impl Launcher {
     /// "What's new" beside the version button: the Versions page with the played build's notes
     /// open.
     fn whats_new_link(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        let tag = self.whats_new_tag()?;
+        let tag = self.whats_new_tag().filter(|_| Page::STARTS_PROGRAMS)?;
         Some(
             hero_button("home-whats-new", "sparkles", tr("What's new").into()).on_click(
                 cx.listener(move |this, _: &ClickEvent, _, cx| {
