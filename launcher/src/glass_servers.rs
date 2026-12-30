@@ -52,20 +52,27 @@ impl Launcher {
             None => self.glass_no_server(cx),
         };
         let status = self.servers.status();
+        // A narrow window has no room beside the server: the list goes under it.
+        let narrow = self.narrow();
         let side = div()
             .flex()
             .flex_col()
             .flex_none()
-            .w(px(SIDE))
+            .map(|d| if narrow { d.w_full() } else { d.w(px(SIDE)) })
             .gap(px(10.))
             .child(self.glass_server_list(cx))
             .children(open.is_some().then(|| self.glass_addresses(&status, cx)));
         let mut page = div().flex().flex_col().child(head).child(
             div()
                 .flex()
-                .items_start()
                 .gap(px(10.))
-                .child(main.flex_1().min_w_0())
+                .map(|d| {
+                    if narrow {
+                        d.flex_col().child(main.w_full())
+                    } else {
+                        d.items_start().child(main.flex_1().min_w_0())
+                    }
+                })
                 .child(side),
         );
         // Sculk's banner right under the server, where it is seen without scrolling past the
@@ -257,8 +264,13 @@ impl Launcher {
                     .relative()
                     .mt(px(12.))
                     .flex()
-                    .items_end()
-                    .justify_between()
+                    .map(|d| {
+                        if self.narrow() {
+                            d.flex_col()
+                        } else {
+                            d.items_end().justify_between()
+                        }
+                    })
                     .gap(px(20.))
                     .child(
                         div()
@@ -822,7 +834,8 @@ impl Launcher {
             return None;
         }
         let t = self.theme;
-        let width = 600.;
+        // A phone's page has 16 px beside it, and the glass 20 inside.
+        let width = f32::min(600., self.window_width - 72.);
         let mut head = div()
             .relative()
             .flex()

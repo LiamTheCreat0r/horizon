@@ -1259,7 +1259,8 @@ impl Launcher {
         let title = section.or_else(|| {
             let mut pages = Page::ALL.into_iter();
             let (_, name, _) = pages.find(|(page, ..)| *page == self.page)?;
-            (self.page != Page::Play).then_some(name)
+            // The others open with their own title.
+            matches!(self.page, Page::Mods | Page::Settings).then_some(name)
         });
         let project = self.page == Page::Mods && self.mods.browse.open.is_some();
         let lead = if section.is_some() || project {

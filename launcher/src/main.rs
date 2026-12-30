@@ -202,6 +202,8 @@ impl Page {
             {
                 false
             }
+            // An iPhone's app can't start another program: no server, and no other version.
+            Page::Servers | Page::Versions if cfg!(target_os = "ios") => false,
             Page::Wardrobe | Page::Shop => wardrobe,
             _ => true,
         })

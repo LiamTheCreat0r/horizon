@@ -1220,18 +1220,26 @@ impl Launcher {
              time they see you.",
             &t,
         );
-        // The button sits beside the title, level with it.
+        // The button sits beside the title, level with it; under it on a phone.
+        let narrow = self.narrow();
         let header = div()
             .flex()
             .items_start()
             .justify_between()
-            .gap(px(24.))
-            .child(header.flex_1().min_w_0())
+            .map(|d| {
+                if narrow {
+                    d.flex_col().child(header.w_full())
+                } else {
+                    d.gap(px(24.)).child(header.flex_1().min_w_0())
+                }
+            })
             .when(!owns_nothing, |d| {
                 d.child(
                     div()
                         .flex_none()
-                        .pt(px(if t.glass {
+                        .pt(px(if narrow {
+                            0.
+                        } else if t.glass {
                             40. - glass::CONTENT_INSET + 5.
                         } else {
                             4.
@@ -1300,7 +1308,13 @@ impl Launcher {
             .flex_col()
             .gap(px(4.))
             .p(px(8.))
-            .w(px(240.))
+            .map(|d| {
+                if self.narrow() {
+                    d.w_full()
+                } else {
+                    d.w(px(240.))
+                }
+            })
             .flex_none();
         for (i, (slot, label)) in SLOTS.into_iter().enumerate() {
             let owns = entries
@@ -1554,7 +1568,13 @@ impl Launcher {
             .flex_col()
             .gap(px(12.))
             .p(px(16.))
-            .w(px(312.))
+            .map(|d| {
+                if self.narrow() {
+                    d.w_full()
+                } else {
+                    d.w(px(312.))
+                }
+            })
             .flex_none()
             .child(search)
             .child(
@@ -1574,6 +1594,7 @@ impl Launcher {
             .child(
                 div()
                     .flex()
+                    .when(self.narrow(), |d| d.flex_col())
                     .gap(px(16.))
                     .child(slots)
                     .child(player)
@@ -1625,6 +1646,7 @@ impl Launcher {
         }));
         glass::plate(radius::PANEL)
             .flex()
+            .flex_wrap()
             .items_center()
             .justify_between()
             .gap(px(16.))
