@@ -226,6 +226,8 @@ impl Launcher {
             picker: glass_home::PickerState::default(),
             accent_strip: false,
             look_sliders: Default::default(),
+            touch: Default::default(),
+            settings_open: None,
             hue_area: std::rc::Rc::new(std::cell::Cell::new(None)),
             hue_dragging: false,
             language_menu: false,
@@ -654,7 +656,7 @@ impl Launcher {
                         cx.on_next_frame(window, |this, _, cx| {
                             if this.theme.glass
                                 && this.page == Page::Settings
-                                && this.settings_section(glass_settings::SECTION_COUNT)
+                                && this.settings_section(glass_settings::section_count())
                                     != this.settings_marked
                             {
                                 cx.notify();

@@ -81,6 +81,10 @@ impl Render for Backdrop {
                 d.child(strip().top_0().left_0().w_full().h(covered.top))
                     .child(strip().top_0().left_0().h_full().w(covered.left))
                     .child(strip().top_0().right_0().h_full().w(covered.right))
+                    // The pages' bar is along a narrow window's bottom.
+                    .when(f32::from(room(window).width) < crate::frame::NARROW, |d| {
+                        d.child(strip().bottom_0().left_0().w_full().h(covered.bottom))
+                    })
             })
     }
 }
