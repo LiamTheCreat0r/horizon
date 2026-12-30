@@ -63,7 +63,7 @@ impl Render for Launcher {
         self.window_width = f32::from(room.width);
         self.window_long_side = f32::from(room.width).max(f32::from(room.height));
         #[cfg(target_os = "ios")]
-        window_root::light_status_bar(t.dark);
+        window_root::light_status_bar(self.theme.dark);
         self.scale_factor = window.scale_factor();
         // On a phone Settings is a page like the others, not a dialog over them.
         let shown = if t.glass && self.page == Page::Settings && !self.narrow() {

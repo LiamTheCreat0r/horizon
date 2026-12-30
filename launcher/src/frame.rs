@@ -1549,22 +1549,23 @@ impl Launcher {
         };
         let row = self.row_menu.rows.borrow().get(&id).copied()?;
         let t = self.theme;
-        let viewport = crate::window_root::room(window);
-        let height = f32::from(viewport.height);
-        // The row was measured in the window, and the menu is placed in the launcher's part of it.
+        // The row and the menu's place are the window's; the menu keeps to the launcher's part.
         let covered = window.insets().effective();
+        let room = crate::window_root::room(window);
+        let top = f32::from(covered.top);
+        let bottom = top + f32::from(room.height);
+        let right = f32::from(covered.left + room.width);
         // The mockup's `rect.right + 12`, `min(rect.top - 8, innerHeight - 330)`: its ⋮ button
         // ends 6 px inside the row and sits in the row's middle.
-        let x = f32::from(row.origin.x + row.size.width - covered.left) - 6. + 12.;
-        let button_top =
-            f32::from(row.origin.y - covered.top) + (f32::from(row.size.height) - 32.) / 2.;
+        let x = f32::from(row.origin.x + row.size.width) - 6. + 12.;
+        let button_top = f32::from(row.origin.y) + (f32::from(row.size.height) - 32.) / 2.;
         // The note under Remove… takes a few lines more.
         let tall = if confirm && instance.kind == InstanceKind::Default {
             420.
         } else {
             330.
         };
-        let y = (button_top - 8.).min(height - tall).max(8.);
+        let y = (button_top - 8.).min(bottom - tall).max(top + 8.);
         let item = |key: &'static str, icon: &'static str, label: String| {
             ui::menu_row(format!("row-menu-{key}"), icon, label, false, &t)
         };
@@ -1606,11 +1607,11 @@ impl Launcher {
         ];
         let [edit_label, copy_label, folder_label, export_label, launch_label, shortcut_label, delete_label] =
             labels;
-        let viewport_width = f32::from(viewport.width);
         let width = ui::menu_content_width(window, &labels)
             .max(250.)
-            .min((viewport_width - 16.).max(0.));
-        let x = x.min(viewport_width - width - 8.).max(8.);
+            .min((f32::from(room.width) - 16.).max(0.));
+        let left = f32::from(covered.left);
+        let x = x.min(right - width - 8.).max(left + 8.);
         let mut menu = ui::drop_in("row-menu", ui::popover(width))
             .id("row-menu")
             .occlude()
