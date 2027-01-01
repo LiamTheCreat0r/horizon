@@ -5,7 +5,6 @@
 //! The pads are read on a thread of their own with gilrs, the library the game reads them with,
 //! and every pad counts as one: Steam Input's virtual pad and the Deck's own controls, or two
 //! pads on a desk, don't press twice. What they do reaches the window as [`Press`]es.
-#![cfg_attr(target_os = "ios", allow(dead_code))] // Nothing reads the pads there yet (`start`).
 
 use crate::pad_nav::{self, Dir, Want};
 use crate::{Launcher, Page};
@@ -31,6 +30,7 @@ pub(crate) enum Press {
 
 /// How often the thread looks at a held pad: the repeat of a held direction and the right
 /// stick's scroll.
+#[cfg_attr(target_os = "ios", allow(dead_code))]
 pub(crate) const TICK: Duration = Duration::from_millis(16);
 /// A held direction moves again after this, then every [`REPEAT_EVERY`].
 const REPEAT_AFTER: Duration = Duration::from_millis(400);
@@ -179,6 +179,7 @@ struct Reader {
     last_scroll: (f32, f32),
 }
 
+#[cfg_attr(target_os = "ios", allow(dead_code))] // Nothing reads the pads there yet (`start`).
 impl Reader {
     fn read(&mut self, now: Held, at: Instant) -> Vec<Press> {
         let mut presses = Vec::new();

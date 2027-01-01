@@ -5,7 +5,7 @@
 //! root; the launcher is drawn from its last frame (GPUI Fast retains views).
 use crate::{rain, scene, sky, Launcher};
 use gpui::{
-    div, prelude::*, size, Context, Entity, Hsla, IntoElement, Pixels, Render, Size, Window,
+    div, prelude::*, px, size, Context, Entity, Hsla, IntoElement, Pixels, Render, Size, Window,
 };
 
 /// What is behind the launcher, as its last frame asked for.
@@ -90,8 +90,8 @@ impl Render for Backdrop {
 pub fn room(window: &Window) -> Size<Pixels> {
     let (all, covered) = (window.viewport_size(), window.insets().effective());
     size(
-        all.width - covered.left - covered.right,
-        all.height - covered.top - covered.bottom,
+        (all.width - covered.left - covered.right).max(px(0.)),
+        (all.height - covered.top - covered.bottom).max(px(0.)),
     )
 }
 
