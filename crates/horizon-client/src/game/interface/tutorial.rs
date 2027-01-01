@@ -440,6 +440,10 @@ impl super::Game<'_> {
         #[cfg(target_os = "ios")]
         let (title_key, description_key) = match hint {
             Hint::Move => ("horizon.touch.tutorial.move", description_key),
+            // With tap controls there is no Attack button to name.
+            Hint::PunchTree if touch_control("key.attack").is_none() => {
+                (title_key, "horizon.touch.tutorial.break")
+            }
             Hint::Look => (title_key, "horizon.touch.tutorial.look"),
             _ => (title_key, description_key),
         };
@@ -644,7 +648,7 @@ fn social_hint_progress(fully_visible_ms: i64) -> (bool, f32) {
     )
 }
 
-/// The touch control that does what `mapping`'s key does, by the name on it.
+/// The touch control on the screen that does what `mapping`'s key does, by the name on it.
 #[cfg(target_os = "ios")]
 fn touch_control(mapping: &str) -> Option<String> {
     use horizon_client_ui::touch::{label, layout::Control};
@@ -654,7 +658,7 @@ fn touch_control(mapping: &str) -> Option<String> {
         "key.inventory" => Control::Inventory,
         _ => return None,
     };
-    Some(label(control, false, false))
+    super::touch_input::control_visible(control).then(|| label(control, false, false))
 }
 
 #[cfg(test)]

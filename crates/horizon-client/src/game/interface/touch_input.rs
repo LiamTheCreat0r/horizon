@@ -176,23 +176,25 @@ fn binding(control: Control) -> Option<&'static str> {
     })
 }
 
+/// Whether `control` is on the screen in the player's layout.
+pub(super) fn control_visible(control: Control) -> bool {
+    with(|s| s.settings.as_ref().is_some_and(|s| s.visible(control)))
+}
+
+/// Keeps the title screens' corner texts off the screen's round corners: at the edge of what iOS
+/// calls safe.
+pub(super) fn inset_title(window: &winit::window::Window) {
+    use winit::platform::ios::WindowExtIOS;
+    let whole = window.outer_size().width.max(1);
+    // Sideways, iOS keeps both sides equally clear.
+    let side = whole.saturating_sub(window.safe_area_size().width) as f32 / 2.0;
+    horizon_client::title::set_side_inset(side / whole as f32);
+}
+
 impl Game<'_> {
     fn touch_surface(&self) -> Option<[f32; 2]> {
         let r = self.renderer.as_ref()?;
         Some([r.config.width as f32, r.config.height as f32])
-    }
-
-    /// Keeps the title screen's corner texts off the screen's round corners: at the edge of what
-    /// iOS calls safe, in a window whose GUI is `width` wide.
-    pub(in crate::game) fn inset_title(&self, width: f32) {
-        let (Some(title), Some(window)) = (&self.title, &self.window) else {
-            return;
-        };
-        use winit::platform::ios::WindowExtIOS;
-        let whole = window.outer_size().width.max(1);
-        // Sideways, iOS keeps both sides equally clear.
-        let side = whole.saturating_sub(window.safe_area_size().width) as f32 / 2.0;
-        title.side_inset.set((side / whole as f32 * width).ceil());
     }
 
     fn touch_playing(&self) -> bool {

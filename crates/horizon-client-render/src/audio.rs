@@ -748,6 +748,14 @@ impl Audio {
     /// Whether it opened.
     #[cfg(feature = "audio")]
     fn reopen_output(&mut self, retrying: bool) -> bool {
+        self.reopen_output_with(retrying, Self::open_named)
+    }
+    #[cfg(feature = "audio")]
+    fn reopen_output_with(
+        &mut self,
+        retrying: bool,
+        open: impl FnOnce(Arc<Mutex<Mixer>>, &str) -> Result<OpenedOutput> + Send + 'static,
+    ) -> bool {
         // A capture never records across a reopen: it ends as failed with
         // what it has, whatever format the new stream opens in.
         self.detach_capture(Some("the audio output was reopened during capture"));
@@ -761,7 +769,8 @@ impl Audio {
             m.stream_token = None;
         }
         let device = self.device_name.clone();
-        match self.set_device(&device) {
+        // Not `set_device`: with no output since the start, it only notes the name.
+        match self.change_output(&device, open) {
             Ok(()) => {
                 if retrying {
                     log::info!("Horizon: the audio output is back");
