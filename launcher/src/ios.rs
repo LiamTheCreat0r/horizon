@@ -4,12 +4,14 @@
 //! folder that stands for that game: a developer's own build, as on Android.
 use crate::backend;
 use crate::i18n::tr;
+use objc2::{class, msg_send, runtime::AnyObject};
 use std::ffi::{c_char, c_int, c_void, CString, OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use std::{fs, io};
 
 const GAME: &str = "Frameworks/libhorizon_ios.dylib";
@@ -218,19 +220,52 @@ pub(crate) fn play(command: &Command, args: Vec<OsString>) -> io::Result<std::pr
         // SAFETY: on the main thread of the running app, once, with that many valid strings.
         unsafe { run(pointers.len() as c_int, pointers.as_ptr()) }
     });
-    // Between the run loop's other work, not in a callout of UIKit's or of the main queue: the
-    // game turns this loop itself from there on, and both must go on being served.
+    wait_until_in_front();
+    on_main_loop(&game);
+    loop {
+        std::thread::park();
+    }
+}
+
+/// Runs `block` on the main thread between the run loop's other work, not in a callout of UIKit's
+/// or of the main queue: the game turns this loop itself from there on, and both must go on being
+/// served.
+fn on_main_loop(block: &block2::RcBlock<dyn Fn()>) {
     // SAFETY: the run loop copies the block.
     unsafe {
         let main = CFRunLoopGetMain();
         CFRunLoopPerformBlock(
             main,
             kCFRunLoopDefaultMode,
-            block2::RcBlock::as_ptr(&game).cast(),
+            block2::RcBlock::as_ptr(block).cast(),
         );
         CFRunLoopWakeUp(main);
     }
-    loop {
-        std::thread::park();
+}
+
+/// Waits until iOS has had the app in front for a moment. Loading keeps the main thread busy, and
+/// a game that begins while the app is still being brought to the front (`plays_at_start`), or
+/// behind another app, gets no touches, and iOS may refuse it the sound.
+fn wait_until_in_front() {
+    const LOOK_EVERY: Duration = Duration::from_millis(100);
+    const LOOKS: u32 = 5;
+    let mut in_front = 0;
+    while in_front < LOOKS {
+        let (tx, rx) = std::sync::mpsc::channel();
+        on_main_loop(&block2::RcBlock::new(move || {
+            // SAFETY: a `UIApplication` property with its documented type, read on the main thread.
+            let state: isize = unsafe {
+                let app: *mut AnyObject = msg_send![class!(UIApplication), sharedApplication];
+                msg_send![app, applicationState]
+            };
+            // UIApplicationStateActive.
+            let _ = tx.send(state == 0);
+        }));
+        in_front = if rx.recv() == Ok(true) {
+            in_front + 1
+        } else {
+            0
+        };
+        std::thread::sleep(LOOK_EVERY);
     }
 }

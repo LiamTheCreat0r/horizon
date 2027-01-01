@@ -112,8 +112,10 @@ x11rb = { version = "0.13", default-features = false, features = ["randr"] }
 [target.'cfg(target_os = "ios")'.dependencies]
 # The colour of the phone's clock and battery (window_root::light_status_bar).
 gpui_platform_ios = { package = "gpui-fast-ios", version = "0.1.25" }
-# Hands the main run loop to the game (ios.rs); already in the lockfile through gpui.
+# Hands the main run loop to the game, once the app is in front (ios.rs); already in the lockfile
+# through gpui.
 block2 = "0.6"
+objc2 = "0.6"
 # The game Play loads has a mimalloc of its own, and the launcher's must leave it its thread slots.
 libmimalloc-sys = { version = "0.1.49", default-features = false, features = ["shared_process"] }
 [target.'cfg(target_os = "macos")'.dependencies]

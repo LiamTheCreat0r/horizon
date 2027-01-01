@@ -360,6 +360,14 @@ impl Reopen {
     const TRIES: u32 = 5;
     /// Two seconds of client ticks.
     const TICKS: u32 = 40;
+    /// The output didn't open at the start: the tries a lost one gets.
+    #[cfg(feature = "audio")]
+    fn first() -> Self {
+        Self {
+            tries: Self::TRIES,
+            ticks: 0,
+        }
+    }
     /// The output failed to open: whether to keep trying.
     fn failed(&mut self, retrying: bool) -> bool {
         self.ticks = 0;
@@ -2741,7 +2749,13 @@ impl Audio {
             #[cfg(feature = "audio")]
             device_ticks: 0,
             #[cfg(feature = "audio")]
-            reopen: Reopen::default(),
+            // iOS can refuse the sound for a moment (a call, the app not in front yet), and no
+            // device change would open the output later.
+            reopen: if cfg!(target_os = "ios") && output && !live {
+                Reopen::first()
+            } else {
+                Reopen::default()
+            },
             #[cfg(feature = "audio")]
             device_probe: None,
             recorder: capture::Recorder::default(),
