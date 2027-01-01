@@ -344,7 +344,13 @@ impl Audio {
             #[cfg(feature = "audio")]
             device_ticks: 0,
             #[cfg(feature = "audio")]
-            reopen: Reopen::default(),
+            // iOS can refuse the sound for a moment (a call, the app not in front yet), and no
+            // device change would open the output later.
+            reopen: if cfg!(target_os = "ios") && output && !live {
+                Reopen::first()
+            } else {
+                Reopen::default()
+            },
             #[cfg(feature = "audio")]
             device_probe: None,
             recorder: capture::Recorder::default(),
