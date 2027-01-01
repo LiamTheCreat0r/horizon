@@ -647,7 +647,7 @@ fn social_hint_progress(fully_visible_ms: i64) -> (bool, f32) {
 /// The touch control that does what `mapping`'s key does, by the name on it.
 #[cfg(target_os = "ios")]
 fn touch_control(mapping: &str) -> Option<String> {
-    use horizon_client_render::touch::{label, layout::Control};
+    use horizon_client_ui::touch::{label, layout::Control};
     let control = match mapping {
         "key.jump" => Control::Jump,
         "key.attack" => Control::Attack,
