@@ -1010,6 +1010,13 @@ mod tests {
             "own claim and a dead claim are no other survivor"
         );
         drop(claim);
+        // A child another test starts right now holds a copy of the lock until it runs its program.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while pending_claim_is_live(&lock, std::process::id())
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         assert!(
             !pending_claim_is_live(&lock, std::process::id()),
             "dropping the claim ends the proof, though the file remains"
