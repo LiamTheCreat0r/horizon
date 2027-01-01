@@ -2604,8 +2604,7 @@ dependencies = [
 [[package]]
 name = "gpui-fast-linux"
 version = "0.1.25"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "05796e1ab939aebe69ca4bd51f33076a7528a71c228c5f257b325be17cb1b39a"
+source = "git+https://github.com/horizon-rust/gpui-fast.git?rev=1eff04c8c1d307021994f6e85aff1d1b1e5a1518#1eff04c8c1d307021994f6e85aff1d1b1e5a1518"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -3478,6 +3477,7 @@ dependencies = [
  "sha1",
  "sha2 0.10.9",
  "socket2 0.5.10",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -9894,8 +9894,3 @@ dependencies = [
  "syn 3.0.10",
  "winnow 1.0.5",
 ]
-
-[[patch.unused]]
-name = "gpui-fast-linux"
-version = "0.1.15"
-source = "git+https://github.com/horizon-rust/gpui-fast.git?rev=7d6482e88564f1feffbe600a37873a09daa716d3#7d6482e88564f1feffbe600a37873a09daa716d3"

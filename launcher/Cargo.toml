@@ -158,7 +158,7 @@ gpui = { package = "gpui-fast", version = "0.1.25", features = ["test-support"] 
 # report uses the vendored `mi_thread_id` export.
 [patch.crates-io]
 # Use an opaque visual on uncomposited X11 until gpui-fast-linux supports it (#30272).
-gpui-fast-linux = { git = "https://github.com/horizon-rust/gpui-fast.git", rev = "7d6482e88564f1feffbe600a37873a09daa716d3" }
+gpui-fast-linux = { git = "https://github.com/horizon-rust/gpui-fast.git", rev = "1eff04c8c1d307021994f6e85aff1d1b1e5a1518" }
 libmimalloc-sys = { path = "../third_party/libmimalloc-sys" }
 
 [profile.release]

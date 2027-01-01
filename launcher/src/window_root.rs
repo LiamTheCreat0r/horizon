@@ -81,6 +81,7 @@ impl Render for Backdrop {
                 d.child(strip().top_0().left_0().w_full().h(covered.top))
                     .child(strip().top_0().left_0().h_full().w(covered.left))
                     .child(strip().top_0().right_0().h_full().w(covered.right))
+                    .child(strip().bottom_0().left_0().w_full().h(covered.bottom))
             })
     }
 }
@@ -123,11 +124,15 @@ impl Render for Shell {
         div()
             .relative()
             .size_full()
-            .pt(covered.top)
-            .pr(covered.right)
-            .pb(covered.bottom)
-            .pl(covered.left)
             .child(self.backdrop.clone())
-            .child(self.launcher.clone())
+            .child(
+                div()
+                    .size_full()
+                    .pt(covered.top)
+                    .pr(covered.right)
+                    .pb(covered.bottom)
+                    .pl(covered.left)
+                    .child(self.launcher.clone()),
+            )
     }
 }
